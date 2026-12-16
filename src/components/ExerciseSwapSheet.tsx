@@ -45,10 +45,10 @@ export function ExerciseSwapSheet({
               key={r}
               type="button"
               onClick={() => setReason(r)}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] transition ${
+              className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-[11.5px] font-semibold transition ${
                 reason === r
-                  ? "bg-white font-semibold text-black"
-                  : "surface-ghost text-white/70"
+                  ? "segmented-btn-active"
+                  : "pill-machined text-white/75"
               }`}
             >
               {r}
@@ -85,7 +85,7 @@ export function ExerciseSwapSheet({
                           onSelect(ex, "session", reason);
                           onClose();
                         }}
-                        className="glass-btn-quiet h-9 min-h-0 flex-1 text-xs"
+                        className="glass-btn-quiet h-10 min-h-0 flex-1 rounded-[14px] text-xs"
                       >
                         Sesi ini
                       </button>
@@ -96,7 +96,7 @@ export function ExerciseSwapSheet({
                         onSelect(ex, "permanent", reason);
                         onClose();
                       }}
-                      className="glass-btn-primary h-9 min-h-0 flex-1 text-xs"
+                      className="glass-btn-primary h-10 min-h-0 flex-1 rounded-[14px] text-xs"
                     >
                       Jadikan utama
                     </button>

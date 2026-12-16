@@ -73,8 +73,8 @@ export function ProgramScreen({
         </button>
       </header>
 
-      {/* Borderless 3-phase switcher */}
-      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
+      {/* Solid modern 3-phase segmented switcher */}
+      <div className="segmented-track grid-cols-3 text-xs">
         {(
           [
             ["fondasi", "Fondasi"],
@@ -86,9 +86,7 @@ export function ProgramScreen({
             key={id}
             type="button"
             onClick={() => void onUpdateSettings({ ...settings, activeBlock: id })}
-            className={`rounded-full py-2 font-medium transition ${
-              settings.activeBlock === id ? "bg-white text-black" : "text-white/55"
-            }`}
+            className={`segmented-btn ${settings.activeBlock === id ? "segmented-btn-active" : ""}`}
           >
             {lbl}
           </button>

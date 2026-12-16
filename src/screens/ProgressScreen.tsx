@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, Trash2 } from "lucide-react";
 import type {
   AppSettings,
   Measurement,
@@ -36,6 +36,8 @@ interface ProgressScreenProps {
   onAddMeasurement: (m: Measurement) => Promise<void>;
   onAddPhoto: (p: ProgressPhoto) => Promise<void>;
   onDeletePhoto: (id: string) => Promise<void>;
+  onOpenCustomLog: () => void;
+  onDeleteSession: (sessionId: string) => Promise<void>;
 }
 
 export function ProgressScreen({
@@ -47,8 +49,11 @@ export function ProgressScreen({
   onAddMeasurement,
   onAddPhoto,
   onDeletePhoto,
+  onOpenCustomLog,
+  onDeleteSession,
 }: ProgressScreenProps) {
   const [subTab, setSubTab] = useState<"summary" | "measure" | "photos">("summary");
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const sortedM = useMemo(
     () => [...measurements].sort((a, b) => a.date.localeCompare(b.date)),
     [measurements],
@@ -155,11 +160,19 @@ export function ProgressScreen({
 
   return (
     <div className="app-scroll-shell space-y-5">
-      <header>
+      <header className="flex items-center justify-between gap-2">
         <h1 className="font-serif-hero text-[34px] leading-none text-white">Progres</h1>
+        <button
+          type="button"
+          onClick={onOpenCustomLog}
+          className="pill-machined inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3.5 text-xs font-semibold text-white"
+        >
+          <CalendarPlus size={14} className="text-white/75" />
+          <span>Catat sesi</span>
+        </button>
       </header>
 
-      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
+      <div className="segmented-track grid-cols-3 text-xs">
         {(
           [
             ["summary", "Ringkasan"],
@@ -171,9 +184,7 @@ export function ProgressScreen({
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`rounded-full py-2 font-medium transition ${
-              subTab === id ? "bg-white text-black" : "text-white/55"
-            }`}
+            className={`segmented-btn ${subTab === id ? "segmented-btn-active" : ""}`}
           >
             {lbl}
           </button>
@@ -250,6 +261,73 @@ export function ProgressScreen({
             sessionDates={sessions.map((s) => s.date)}
             setCountsByDate={setCountsByDate}
           />
+
+          {/* Interactive Session History (backfill, inspect, delete) */}
+          <div className="pt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-semibold text-white">Riwayat Sesi</span>
+              <span className="text-[11px] tabular-nums text-white/40">
+                {sessions.length} sesi tercatat
+              </span>
+            </div>
+            {[...sessions]
+              .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt))
+              .slice(0, 14)
+              .map((sess) => {
+                const logsForSess = setLogs.filter((l) => l.sessionId === sess.id);
+                const open = expandedSessionId === sess.id;
+                return (
+                  <div key={sess.id} className="hairline-b py-3 last:border-0">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSessionId(open ? null : sess.id)}
+                      className="flex w-full items-center justify-between gap-2 text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold text-white">
+                          {sess.dayTitle}
+                        </div>
+                        <div className="mt-0.5 text-[11px] tabular-nums text-white/45">
+                          {sess.date} · {logsForSess.length > 0 ? `${logsForSess.length} set` : "Pemulihan"}
+                        </div>
+                      </div>
+                      <ChevronDown
+                        size={14}
+                        className={`shrink-0 text-white/40 transition-transform ${open ? "rotate-180" : ""}`}
+                      />
+                    </button>
+
+                    {open && (
+                      <div className="mt-2.5 space-y-1.5 pl-1 text-xs">
+                        {logsForSess.map((l) => (
+                          <div key={l.id} className="flex items-center justify-between gap-2 text-white/70">
+                            <span className="truncate">
+                              {EXERCISES_BY_ID[l.exerciseId]?.name ?? l.exerciseId} · Set {l.setNumber}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-white/90">
+                              {l.equipmentMode === "bodyweight" ? "BW" : formatWeightId(l.totalKg)} × {l.reps}
+                            </span>
+                          </div>
+                        ))}
+                        {sess.notes && (
+                          <div className="text-[11px] text-white/45">{sess.notes}</div>
+                        )}
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteSession(sess.id)}
+                            className="inline-flex items-center gap-1 text-[11px] text-white/45 hover:text-white"
+                          >
+                            <Trash2 size={12} />
+                            <span>Hapus sesi ini</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
         </div>
       )}
 
@@ -260,15 +338,13 @@ export function ProgressScreen({
               {settings.protocol.armState ?? "rileks"} ({settings.protocol.armSide ?? "kanan"}) ·{" "}
               {settings.protocol.waistPoint ?? "pusar"}
             </span>
-            <div className="surface-ghost flex shrink-0 rounded-full p-0.5 text-[11px]">
+            <div className="segmented-track grid-cols-2 shrink-0 p-0.5 text-[11px]">
               {(["in", "cm"] as const).map((u) => (
                 <button
                   key={u}
                   type="button"
                   onClick={() => switchUnit(u)}
-                  className={`rounded-full px-3 py-1 ${
-                    unit === u ? "bg-white font-semibold text-black" : "text-white/60"
-                  }`}
+                  className={`segmented-btn px-3 py-1 ${unit === u ? "segmented-btn-active" : ""}`}
                 >
                   {u === "in" ? "Inci" : "cm"}
                 </button>

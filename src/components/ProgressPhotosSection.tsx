@@ -73,15 +73,13 @@ export function ProgressPhotosSection({
 
   return (
     <div className="space-y-4">
-      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
+      <div className="segmented-track grid-cols-3 text-xs">
         {POSES.map((p) => (
           <button
             key={p.id}
             type="button"
             onClick={() => setPose(p.id)}
-            className={`rounded-full py-2 font-medium transition ${
-              pose === p.id ? "bg-white text-black" : "text-white/55"
-            }`}
+            className={`segmented-btn ${pose === p.id ? "segmented-btn-active" : ""}`}
           >
             {p.label}
           </button>

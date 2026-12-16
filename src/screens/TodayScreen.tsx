@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, Play, Plus } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, Play, Plus } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -10,6 +10,7 @@ import type {
 } from "@/types/domain";
 import { EXERCISES_BY_ID } from "@/data/exercises";
 import {
+  BASE_PROGRAM_DAYS,
   getProgramDayWithBlock,
   getTodayProgramDayId,
   resolveSlotExerciseId,
@@ -26,7 +27,8 @@ interface TodayScreenProps {
   sessions: Session[];
   setLogs: SetLog[];
   checkIns: CheckIn[];
-  onStartWorkout: (dayId: string) => void;
+  onStartWorkout: (dayId: string, dateIso?: string) => void;
+  onOpenCustomLog: (defaultDayId: string) => void;
   onSaveCheckIn: (checkIn: CheckIn) => Promise<void>;
   onCompleteRecovery: (dayId: string, note: string) => Promise<void>;
 }
@@ -54,6 +56,7 @@ export function TodayScreen({
   setLogs,
   checkIns,
   onStartWorkout,
+  onOpenCustomLog,
   onSaveCheckIn,
   onCompleteRecovery,
 }: TodayScreenProps) {
@@ -171,50 +174,90 @@ export function TodayScreen({
               {day.shortDay} · ±{day.estMinutes} mnt · {doneToday ? "Selesai" : settings.activeBlock}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="relative flex shrink-0 items-center gap-2">
             <button
               type="button"
               aria-label="Pilih hari"
               aria-expanded={dayPickerOpen}
               onClick={() => setDayPickerOpen((v) => !v)}
-              className="surface-ghost inline-flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-medium leading-none text-white"
+              className="pill-machined inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3.5 text-xs font-semibold tracking-wide text-white"
             >
               <span>{selectedDayId.toUpperCase()}</span>
               <ChevronDown
                 size={13}
-                className={`text-white/60 transition-transform ${dayPickerOpen ? "rotate-180" : ""}`}
+                className={`text-white/60 transition-transform duration-200 ${dayPickerOpen ? "rotate-180" : ""}`}
               />
             </button>
             <button
               type="button"
               onClick={() => setCheckInOpen(true)}
               aria-label="Check-in kesiapan harian"
-              className="glass-circle h-9 px-3 font-serif-hero tabular-nums text-lg text-white"
+              className="glass-circle h-10 w-10 font-serif-hero tabular-nums text-[19px] text-white"
             >
               {todayCheckIn?.readinessScore ?? readiness.score}
             </button>
+
+            {dayPickerOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  aria-hidden="true"
+                  onClick={() => setDayPickerOpen(false)}
+                />
+                <div
+                  role="menu"
+                  aria-label="Pilih hari latihan"
+                  className="glass-floating absolute top-12 right-0 z-40 w-60 rounded-[20px] p-1.5"
+                >
+                  {BASE_PROGRAM_DAYS.map((d) => {
+                    const active = d.id === selectedDayId;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSelectedDayId(d.id);
+                          setDayPickerOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+                          active
+                            ? "segmented-btn-active"
+                            : "text-white/80 hover:bg-white/[0.06]"
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`w-7 shrink-0 text-[10.5px] font-bold tracking-wider ${
+                              active ? "text-black/70" : "text-white/40"
+                            }`}
+                          >
+                            {d.shortDay}
+                          </span>
+                          <span className="truncate font-medium">{d.title}</span>
+                        </span>
+                        {active && <Check size={13} strokeWidth={2.5} className="shrink-0" />}
+                      </button>
+                    );
+                  })}
+                  <div className="my-1 border-t border-white/[0.08]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setDayPickerOpen(false);
+                      onOpenCustomLog(selectedDayId);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-white/90 hover:bg-white/[0.07]"
+                  >
+                    <CalendarPlus size={14} className="shrink-0 text-white/70" />
+                    <span>Catat tanggal lain…</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </header>
-
-        {dayPickerOpen && (
-          <div className="surface-ghost grid grid-cols-7 rounded-full p-1 text-[11px]">
-            {["sen", "sel", "rab", "kam", "jum", "sab", "min"].map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setSelectedDayId(id);
-                  setDayPickerOpen(false);
-                }}
-                className={`h-8 rounded-full font-medium transition ${
-                  selectedDayId === id ? "bg-white text-black" : "text-white/60"
-                }`}
-              >
-                {id.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        )}
 
         {deloadStatus.recommended && (
           <div className="truncate text-[11px] text-white/70">
@@ -335,17 +378,17 @@ export function TodayScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
               <div className="mb-2 text-white/50">Energi</div>
-              <div className="surface-ghost flex rounded-full p-1">
+              <div className="segmented-track grid-cols-5 p-1">
                 {([1, 2, 3, 4, 5] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setEnergy(n)}
-                    className={`h-8 flex-1 rounded-full tabular-nums ${
-                      energy === n ? "bg-white font-semibold text-black" : "text-white/55"
+                    className={`segmented-btn h-8 p-0 tabular-nums ${
+                      energy === n ? "segmented-btn-active" : ""
                     }`}
                   >
                     {n}
@@ -355,14 +398,14 @@ export function TodayScreen({
             </div>
             <div>
               <div className="mb-2 text-white/50">Pegal</div>
-              <div className="surface-ghost flex rounded-full p-1">
+              <div className="segmented-track grid-cols-5 p-1">
                 {([1, 2, 3, 4, 5] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setSoreness(n)}
-                    className={`h-8 flex-1 rounded-full tabular-nums ${
-                      soreness === n ? "bg-white font-semibold text-black" : "text-white/55"
+                    className={`segmented-btn h-8 p-0 tabular-nums ${
+                      soreness === n ? "segmented-btn-active" : ""
                     }`}
                   >
                     {n}
@@ -380,14 +423,14 @@ export function TodayScreen({
               <button
                 type="button"
                 onClick={() => setSteps((s) => Math.max(0, s - 1000))}
-                className="surface-ghost rounded-full px-3 py-1.5"
+                className="pill-machined rounded-xl px-3 py-1.5 font-semibold text-white/90"
               >
                 −1rb
               </button>
               <button
                 type="button"
                 onClick={() => setSteps((s) => s + 1000)}
-                className="surface-ghost rounded-full px-3 py-1.5"
+                className="pill-machined rounded-xl px-3 py-1.5 font-semibold text-white/90"
               >
                 +1rb
               </button>

@@ -18,6 +18,10 @@ export default defineConfig({
       includeAssets: [
         "fonts/InstrumentSerif-Regular.ttf",
         "fonts/InstrumentSerif-Italic.ttf",
+        "fonts/Urbanist-400.woff2",
+        "fonts/Urbanist-500.woff2",
+        "fonts/Urbanist-600.woff2",
+        "fonts/Urbanist-700.woff2",
         "models/athlete.glb",
         "apple-touch-icon.png",
         "icon-192.png",

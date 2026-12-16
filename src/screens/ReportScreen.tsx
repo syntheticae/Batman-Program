@@ -134,7 +134,7 @@ export function ReportScreen({
         <h1 className="font-serif-hero text-[34px] leading-none text-white">Laporan</h1>
       </header>
 
-      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
+      <div className="segmented-track grid-cols-3 text-xs">
         {(
           [
             [28, "4 Minggu"],
@@ -146,9 +146,7 @@ export function ReportScreen({
             key={String(val)}
             type="button"
             onClick={() => setRange(val)}
-            className={`rounded-full py-2 font-medium transition ${
-              range === val ? "bg-white text-black" : "text-white/55"
-            }`}
+            className={`segmented-btn ${range === val ? "segmented-btn-active" : ""}`}
           >
             {lbl}
           </button>

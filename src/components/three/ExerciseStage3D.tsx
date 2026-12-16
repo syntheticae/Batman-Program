@@ -90,9 +90,43 @@ export function ExerciseStage3D({
     }
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.12;
 
     const scene = new THREE.Scene();
+
+    // Procedural offline monochrome studio softbox environment (adds gallery-grade specular relief)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x050507);
+    const addPanel = (
+      pos: [number, number, number],
+      look: [number, number, number],
+      size: [number, number],
+      color: number,
+    ) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(size[0], size[1]),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+      );
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.lookAt(look[0], look[1], look[2]);
+      envScene.add(m);
+    };
+    addPanel([0, 6, 2], [0, 1, 0], [5, 3], 0xffffff);
+    addPanel([-5, 3, -1], [0, 1.2, 0], [3, 5], 0xd8dce6);
+    addPanel([5, 2.4, 2.5], [0, 1.1, 0], [3, 4], 0xa8acb6);
+    addPanel([0, 2.5, -5.5], [0, 1.2, 0], [6, 3.5], 0xc4c8d2);
+    const envRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = envRT.texture;
+    envScene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+    });
+    pmrem.dispose();
+
     const w = Math.max(el.clientWidth, 320);
     const h = height;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -102,16 +136,16 @@ export function ExerciseStage3D({
 
     const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
 
-    // Sculptural 3-point monochrome studio lighting (Ref #1 + Ref #2)
-    scene.add(new THREE.HemisphereLight(0xf5f5f7, 0x0b0b0d, 0.65));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(1.8, 3.8, 3.2);
+    // Sculptural 3-point monochrome studio lighting
+    scene.add(new THREE.HemisphereLight(0xeef0f6, 0x060608, 0.42));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+    keyLight.position.set(2.2, 4.0, 2.8);
     scene.add(keyLight);
-    const rimLeft = new THREE.DirectionalLight(0xd8d8e0, 2.0);
-    rimLeft.position.set(-3.2, 2.4, -2.2);
+    const rimLeft = new THREE.DirectionalLight(0xe4e8f2, 2.4);
+    rimLeft.position.set(-3.2, 2.6, -2.5);
     scene.add(rimLeft);
-    const rimRight = new THREE.DirectionalLight(0xd8d8e0, 1.4);
-    rimRight.position.set(3.0, 1.6, -2.4);
+    const rimRight = new THREE.DirectionalLight(0xd2d6e0, 1.45);
+    rimRight.position.set(3.2, 1.8, -2.4);
     scene.add(rimRight);
 
     let activeSculpted: SculptedAthleteRig | null = null;
@@ -196,6 +230,7 @@ export function ExerciseStage3D({
       window.removeEventListener("resize", onResize);
       activeSculpted?.dispose();
       fallbackRig?.dispose();
+      envRT.dispose();
       renderer.dispose();
     };
   }, [effectiveSeq, primaryMuscles, secondaryMuscles, height, compact]);

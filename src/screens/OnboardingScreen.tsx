@@ -193,15 +193,13 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
             <div className="space-y-4 text-xs">
               <div className="space-y-2">
                 <div className="text-white/50">Posisi lengan atas</div>
-                <div className="surface-ghost grid grid-cols-2 rounded-full p-1">
+                <div className="segmented-track grid-cols-2">
                   {(["rileks", "menekuk"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setArmState(opt)}
-                      className={`rounded-full py-2.5 font-medium transition ${
-                        armState === opt ? "bg-white text-black" : "text-white/60"
-                      }`}
+                      className={`segmented-btn ${armState === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt === "rileks" ? "Rileks lurus" : "Menekuk (flex)"}
                     </button>
@@ -211,15 +209,13 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
 
               <div className="space-y-2">
                 <div className="text-white/50">Sisi lengan</div>
-                <div className="surface-ghost grid grid-cols-2 rounded-full p-1">
+                <div className="segmented-track grid-cols-2">
                   {(["kanan", "kiri"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setArmSide(opt)}
-                      className={`rounded-full py-2.5 font-medium capitalize transition ${
-                        armSide === opt ? "bg-white text-black" : "text-white/60"
-                      }`}
+                      className={`segmented-btn capitalize ${armSide === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt}
                     </button>
@@ -229,15 +225,13 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
 
               <div className="space-y-2">
                 <div className="text-white/50">Titik lingkar pinggang</div>
-                <div className="surface-ghost grid grid-cols-2 rounded-full p-1">
+                <div className="segmented-track grid-cols-2">
                   {(["pusar", "tersempit"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setWaistPoint(opt)}
-                      className={`rounded-full py-2.5 font-medium transition ${
-                        waistPoint === opt ? "bg-white text-black" : "text-white/60"
-                      }`}
+                      className={`segmented-btn ${waistPoint === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt === "pusar" ? "Setinggi pusar" : "Bagian tersempit"}
                     </button>

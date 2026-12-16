@@ -44,8 +44,7 @@ export function GlassTabBar({ activeTab, onSelect }: GlassTabBarProps) {
               }
             }}
           >
-            <Icon size={19} strokeWidth={isActive ? 2.1 : 1.65} aria-hidden="true" />
-            <span>{label}</span>
+            <Icon size={20} strokeWidth={isActive ? 2.15 : 1.65} aria-hidden="true" />
           </button>
         );
       })}

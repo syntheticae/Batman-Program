@@ -30,6 +30,7 @@ import { GlassSheet } from "@/components/GlassSheet";
 
 interface WorkoutScreenProps {
   dayId: string;
+  sessionDate?: string;
   settings: AppSettings;
   permanentSwaps: ExerciseSwap[];
   historicalLogs: SetLog[];
@@ -61,13 +62,16 @@ function shortExerciseLabel(name: string): string {
 
 export function WorkoutScreen({
   dayId,
+  sessionDate,
   settings,
   permanentSwaps,
   historicalLogs,
   onFinishSession,
   onCancel,
 }: WorkoutScreenProps) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const realTodayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = sessionDate ?? realTodayIso;
+  const isBackdated = todayIso !== realTodayIso;
   const [sessionId] = useState(() => `sess-${Date.now()}`);
   const [startedAt] = useState(() => new Date().toISOString());
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -348,6 +352,7 @@ export function WorkoutScreen({
           onClick={() => setSummaryMode(true)}
           className="tabular-nums text-xs font-medium tracking-wide text-white/75"
         >
+          {isBackdated ? `${todayIso.slice(5)} · ` : ""}
           {fmtTime(elapsedSec)} · {slotIndex + 1}/{day.slots.length} · Selesai
         </button>
 
@@ -407,10 +412,10 @@ export function WorkoutScreen({
                 key={`${s.slotId}-${idx}`}
                 type="button"
                 onClick={() => setSlotIndex(idx)}
-                className={`shrink-0 whitespace-nowrap rounded-2xl px-3.5 py-2 text-xs transition ${
+                className={`shrink-0 whitespace-nowrap rounded-[14px] px-3.5 py-2 text-xs font-semibold transition ${
                   active
-                    ? "bg-white font-semibold text-black"
-                    : "surface-ghost text-white/65"
+                    ? "segmented-btn-active"
+                    : "pill-machined text-white/70"
                 }`}
               >
                 {shortExerciseLabel(EXERCISES_BY_ID[id]?.name ?? s.slotId)}{" "}
@@ -431,18 +436,21 @@ export function WorkoutScreen({
             <button
               type="button"
               onClick={cycleMode}
-              className="surface-ghost shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] text-white/80"
+              className="pill-machined shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-[11px] font-semibold text-white/85"
             >
               {MODE_LABEL[activeMode]} ▾
             </button>
           )}
         </div>
 
-        {/* 1-line telemetry subtitle */}
-        <div className="truncate text-xs tabular-nums text-white/45">
+        {/* 1-line telemetry subtitle (includes live last-session vs target cue) */}
+        <div className="truncate text-xs tabular-nums text-white/50">
           {activeMode === "bodyweight"
             ? `${exercise.repRange[0]}–${exercise.repRange[1]} rep · Tempo ${exercise.tempo}`
             : `Plat ${formatWeightId(currentStep.plateKg)} (${currentStep.recipeText}) · Handle ${formatWeightId(currentStep.handleKg)}`}
+          {prevSetsForExercise[0]
+            ? ` · Lalu ${formatWeightId(prevSetsForExercise[0].totalKg)}×${prevSetsForExercise[0].reps}`
+            : ""}
         </div>
 
         {restLeft > 0 ? (
@@ -482,14 +490,14 @@ export function WorkoutScreen({
                 <button
                   type="button"
                   onClick={() => setRestLeft((r) => Math.max(5, r - 15))}
-                  className="glass-btn-quiet h-10 min-h-0 flex-1 text-xs"
+                  className="glass-btn-quiet h-11 min-h-0 flex-1 rounded-[14px] text-xs"
                 >
                   −15 dtk
                 </button>
                 <button
                   type="button"
                   onClick={() => setRestLeft((r) => r + 15)}
-                  className="glass-btn-quiet h-10 min-h-0 flex-1 text-xs"
+                  className="glass-btn-quiet h-11 min-h-0 flex-1 rounded-[14px] text-xs"
                 >
                   +15 dtk
                 </button>
@@ -500,7 +508,7 @@ export function WorkoutScreen({
                   setRestLeft(0);
                   void cancelRestNotification();
                 }}
-                className="glass-btn-primary h-10 min-h-0 w-full text-xs"
+                className="glass-btn-primary h-11 min-h-0 w-full rounded-[14px] text-xs"
               >
                 <SkipForward size={13} />
                 <span>Lewati istirahat</span>

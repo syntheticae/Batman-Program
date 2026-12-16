@@ -11,6 +11,7 @@ import type {
 import { batmanDb, ensureSeeded } from "@/db/batmanDb";
 import { runAutoBackup } from "@/db/backup";
 import { GlassTabBar, type PrimaryTab } from "@/components/GlassTabBar";
+import { CustomSessionSheet } from "@/components/CustomSessionSheet";
 import { OnboardingScreen } from "@/screens/OnboardingScreen";
 import { TodayScreen } from "@/screens/TodayScreen";
 import { WorkoutScreen } from "@/screens/WorkoutScreen";
@@ -31,6 +32,11 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<PrimaryTab>("today");
   const [activeWorkoutDayId, setActiveWorkoutDayId] = useState<string | null>(null);
+  const [activeWorkoutDate, setActiveWorkoutDate] = useState<string | undefined>(undefined);
+  const [customLogState, setCustomLogState] = useState<{ open: boolean; defaultDayId: string }>({
+    open: false,
+    defaultDayId: "sen",
+  });
   const [poseLabOpen, setPoseLabOpen] = useState(() => window.location.hash === "#/pose-lab");
   const [onboardingPreview, setOnboardingPreview] = useState(
     () => window.location.hash === "#/onboarding",
@@ -106,8 +112,25 @@ export function App() {
     if (payload.newSwaps.length) await batmanDb.exerciseSwaps.bulkPut(payload.newSwaps);
     await runAutoBackup();
     setActiveWorkoutDayId(null);
+    setActiveWorkoutDate(undefined);
     await loadAll();
     showToast("Sesi latihan tersimpan & ter-backup.");
+  };
+
+  const handleSaveCustomSession = async (payload: { session: Session; newLogs: SetLog[] }) => {
+    await batmanDb.sessions.put(payload.session);
+    if (payload.newLogs.length) await batmanDb.setLogs.bulkPut(payload.newLogs);
+    await runAutoBackup();
+    await loadAll();
+    showToast(`Sesi ${payload.session.date} disimpan ke riwayat.`);
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    await batmanDb.sessions.delete(sessionId);
+    await batmanDb.setLogs.where("sessionId").equals(sessionId).delete();
+    await runAutoBackup();
+    await loadAll();
+    showToast("Sesi dihapus dari riwayat.");
   };
 
   const handleCompleteRecovery = async (dayId: string, note: string) => {
@@ -194,11 +217,15 @@ export function App() {
       ) : activeWorkoutDayId ? (
         <WorkoutScreen
           dayId={activeWorkoutDayId}
+          sessionDate={activeWorkoutDate}
           settings={settings}
           permanentSwaps={permanentSwaps}
           historicalLogs={setLogs}
           onFinishSession={handleFinishSession}
-          onCancel={() => setActiveWorkoutDayId(null)}
+          onCancel={() => {
+            setActiveWorkoutDayId(null);
+            setActiveWorkoutDate(undefined);
+          }}
         />
       ) : (
         <>
@@ -209,7 +236,11 @@ export function App() {
               sessions={sessions}
               setLogs={setLogs}
               checkIns={checkIns}
-              onStartWorkout={(id) => setActiveWorkoutDayId(id)}
+              onStartWorkout={(id, dateIso) => {
+                setActiveWorkoutDate(dateIso);
+                setActiveWorkoutDayId(id);
+              }}
+              onOpenCustomLog={(defaultDayId) => setCustomLogState({ open: true, defaultDayId })}
               onSaveCheckIn={handleSaveCheckIn}
               onCompleteRecovery={handleCompleteRecovery}
             />
@@ -236,6 +267,8 @@ export function App() {
               onAddMeasurement={handleAddMeasurement}
               onAddPhoto={handleAddPhoto}
               onDeletePhoto={handleDeletePhoto}
+              onOpenCustomLog={() => setCustomLogState({ open: true, defaultDayId: "sen" })}
+              onDeleteSession={handleDeleteSession}
             />
           )}
           {activeTab === "report" && (
@@ -252,6 +285,20 @@ export function App() {
             />
           )}
           <GlassTabBar activeTab={activeTab} onSelect={setActiveTab} />
+
+          <CustomSessionSheet
+            open={customLogState.open}
+            onClose={() => setCustomLogState((s) => ({ ...s, open: false }))}
+            defaultDayId={customLogState.defaultDayId}
+            settings={settings}
+            permanentSwaps={permanentSwaps}
+            historicalLogs={setLogs}
+            onSaveCustomSession={handleSaveCustomSession}
+            onStartGuidedOnDate={(dayId, dateIso) => {
+              setActiveWorkoutDate(dateIso);
+              setActiveWorkoutDayId(dayId);
+            }}
+          />
         </>
       )}
 
