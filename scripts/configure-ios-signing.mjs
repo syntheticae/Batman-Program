@@ -63,5 +63,10 @@ for (const cid of configIds) {
   pbx = pbx.replace(blockMatch[1], updated);
 }
 
+pbx = pbx.replace(
+  /(504EC3031FED79650016851F = \{[\s\S]*?ProvisioningStyle = )Automatic;/,
+  "$1Manual;",
+);
+
 fs.writeFileSync(PBX_PATH, pbx);
 console.log(`Configured iOS signing: App="${profileName}", team=${teamId}, version=${marketingVersion} (${buildNumber})`);
