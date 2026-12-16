@@ -5,6 +5,7 @@ export type RigPropType =
   | "none"
   | "dumbbell_pair"
   | "dumbbell_right"
+  | "dumbbell_center"
   | "short_barbell"
   | "pullup_bar";
 
@@ -282,7 +283,8 @@ export class AnatomyRig {
 
   public setProp(prop: RigPropType): void {
     this.lDumbbell.visible = prop === "dumbbell_pair";
-    this.rDumbbell.visible = prop === "dumbbell_pair" || prop === "dumbbell_right";
+    this.rDumbbell.visible =
+      prop === "dumbbell_pair" || prop === "dumbbell_right" || prop === "dumbbell_center";
     this.shortBarbell.visible = prop === "short_barbell";
     this.joints.pullupBar.visible = prop === "pullup_bar";
   }

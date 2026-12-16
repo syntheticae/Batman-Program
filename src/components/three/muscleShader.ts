@@ -79,12 +79,13 @@ export function createSculptedAnatomyMaterial(): {
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vBindPos = position;
-        // Natural masculine athletic torso proportions: remove exaggerated comic hourglass waist pinch
-        float waistBand = exp(-pow((position.y - 1.115) / 0.135, 2.0)) * smoothstep(0.24, 0.06, abs(position.x));
+        // Natural masculine athletic torso: widen pinched comic waist & fill 6.5 cm concave lumbar back scoop
+        float waistBand = exp(-pow((position.y - 1.16) / 0.135, 2.0)) * smoothstep(0.24, 0.04, abs(position.x));
         float lowerHipTrim = exp(-pow((position.y - 0.945) / 0.085, 2.0)) * smoothstep(0.08, 0.19, abs(position.x));
-        transformed.x += sign(position.x) * waistBand * 0.028;
-        transformed.z *= 1.0 + waistBand * 0.08;
-        transformed.x *= 1.0 - lowerHipTrim * 0.065;`,
+        float backHollow = exp(-pow((position.y - 1.155) / 0.105, 2.0)) * smoothstep(0.22, 0.02, abs(position.x)) * smoothstep(0.01, -0.055, position.z);
+        transformed.x += sign(position.x) * waistBand * 0.036;
+        transformed.x *= 1.0 - lowerHipTrim * 0.065;
+        transformed.z -= backHollow * 0.058;`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -118,10 +119,10 @@ export function createSculptedAnatomyMaterial(): {
           float ab2 = exp(-pow((p.y - 1.145) / 0.011, 2.0)) * smoothstep(0.082, 0.04, ax) * frontMask;
           // Deltoid-chest separation groove
           float deltGroove = exp(-pow((ax - 0.178) / 0.014, 2.0)) * smoothstep(1.34, 1.40, p.y) * smoothstep(1.52, 1.46, p.y) * frontMask;
-          // Posterior spine furrow
+          // Posterior upper-thoracic spine groove only (keep lumbar clean & un-hollowed)
           float backMask = smoothstep(0.0, -0.05, p.z);
-          float spineGroove = exp(-pow(ax / 0.018, 2.0)) * smoothstep(1.04, 1.14, p.y) * smoothstep(1.54, 1.42, p.y) * backMask;
-          ao -= (linea * 0.14 + pecLine * 0.18 + oblique * 0.14 + (ab1 + ab2) * 0.09 + deltGroove * 0.16 + spineGroove * 0.18);
+          float spineGroove = exp(-pow(ax / 0.018, 2.0)) * smoothstep(1.22, 1.32, p.y) * smoothstep(1.54, 1.42, p.y) * backMask;
+          ao -= (linea * 0.14 + pecLine * 0.18 + oblique * 0.14 + (ab1 + ab2) * 0.09 + deltGroove * 0.16 + spineGroove * 0.12);
           return clamp(ao, 0.72, 1.0);
         }
 
@@ -193,7 +194,7 @@ export function createSculptedAnatomyMaterial(): {
       );
   };
 
-  material.customProgramCacheKey = () => "batman-sculpted-anatomy-v7-masculine";
+  material.customProgramCacheKey = () => "batman-sculpted-anatomy-v8-flatback";
   return { material, uniforms };
 }
 

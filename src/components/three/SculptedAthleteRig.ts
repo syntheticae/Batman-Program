@@ -47,6 +47,8 @@ const lerpVec = (a: Vec3 | undefined, b: Vec3 | undefined, t: number, fb: Vec3 =
 
 const HANG_L_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -Math.PI / 2, "XYZ"));
 const HANG_R_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2, "XYZ"));
+const PULLUP_BAR_Y = 2.16;
+const PULLUP_BAR_Z = 0.04;
 
 export class SculptedAthleteRig {
   public readonly root = new THREE.Group();
@@ -56,6 +58,7 @@ export class SculptedAthleteRig {
   private readonly disposableMats: THREE.Material[] = [];
   private readonly lDumbbell: THREE.Group;
   private readonly rDumbbell: THREE.Group;
+  private readonly centerDumbbell: THREE.Group;
   private readonly shortBarbell: THREE.Group;
   private readonly pullupBar: THREE.Group;
   private readonly modelRoot: THREE.Object3D;
@@ -69,7 +72,6 @@ export class SculptedAthleteRig {
     clonedScene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
-        // Hide cartoon eyes/eyebrows for pure sculptural mannequin look (Ref #1)
         if (/^Face/i.test(mesh.name)) {
           mesh.visible = false;
           return;
@@ -122,7 +124,6 @@ export class SculptedAthleteRig {
       });
     }
 
-    // Studio metallic dumbbell & barbell props
     const barMat = new THREE.MeshStandardMaterial({ color: 0xe6e6ec, roughness: 0.22, metalness: 0.9 });
     const plateMat = new THREE.MeshStandardMaterial({ color: 0x1d1d21, roughness: 0.34, metalness: 0.65 });
     this.disposableMats.push(barMat, plateMat);
@@ -154,8 +155,10 @@ export class SculptedAthleteRig {
       return g;
     };
 
-    this.lDumbbell = makeDumbbell(0.30);
-    this.rDumbbell = makeDumbbell(0.30);
+    this.lDumbbell = makeDumbbell(0.28);
+    this.rDumbbell = makeDumbbell(0.28);
+    this.centerDumbbell = makeDumbbell(0.30);
+    this.centerDumbbell.rotation.z = Math.PI / 2; // vertical by default for goblet / pullover / overhead tri
     this.shortBarbell = makeDumbbell(0.92);
 
     const handL = this.bones.get("hand_l")?.bone;
@@ -170,10 +173,11 @@ export class SculptedAthleteRig {
       this.rDumbbell.rotation.set(0, Math.PI / 2, 0);
       handR.add(this.rDumbbell);
     }
+    this.root.add(this.centerDumbbell);
     this.root.add(this.shortBarbell);
 
     this.pullupBar = new THREE.Group();
-    this.pullupBar.position.set(0, 2.15, 0.02);
+    this.pullupBar.position.set(0, PULLUP_BAR_Y, PULLUP_BAR_Z);
     const barMesh = new THREE.Mesh(reg(new THREE.CylinderGeometry(0.017, 0.017, 1.35, 16)), barMat);
     barMesh.rotation.z = Math.PI / 2;
     this.pullupBar.add(barMesh);
@@ -200,11 +204,18 @@ export class SculptedAthleteRig {
     rec.bone.quaternion.copy(rec.restLocalQuat).multiply(dq);
   }
 
+  private getPalmWorldPos(side: "l" | "r"): THREE.Vector3 {
+    const rec = this.bones.get(`hand_${side}`);
+    if (!rec) return new THREE.Vector3();
+    const local = new THREE.Vector3(side === "l" ? 0.036 : -0.036, 0.115, 0);
+    return rec.bone.localToWorld(local);
+  }
+
   public applyPose(seq: PoseSequence, t01: number): void {
     const s: PoseFrame = seq.start;
     const p: PoseFrame = seq.peak;
 
-    // Reset all tracked bones first
+    // Reset all tracked bones to bind rest
     for (const rec of this.bones.values()) {
       rec.bone.quaternion.copy(rec.restLocalQuat);
       rec.bone.position.copy(rec.restPos);
@@ -213,13 +224,8 @@ export class SculptedAthleteRig {
     // Hips position & orientation
     const hp = lerpVec(s.hipsPos, p.hipsPos, t01, [0, 0.94, 0]);
     const hr = lerpVec(s.hipsRot, p.hipsRot, t01);
-    const pelv = this.bones.get("pelvis");
-    if (pelv) {
-      // root bone rotates Z-up -> Y-up, so translate modelRoot cleanly in world Y/Z
-      this.modelRoot.position.set(hp[0], hp[1] - 0.94, hp[2]);
-      const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(hr[0], hr[1], hr[2], "XYZ"));
-      this.setWorldDelta("pelvis", hq);
-    }
+    this.modelRoot.position.set(hp[0], hp[1] - 0.94, hp[2]);
+    this.setWorldDelta("pelvis", new THREE.Quaternion().setFromEuler(new THREE.Euler(hr[0], hr[1], hr[2], "XYZ")));
 
     // Distribute spine bend naturally across spine_01, spine_02, spine_03
     const sr = lerpVec(s.spineRot, p.spineRot, t01);
@@ -229,30 +235,46 @@ export class SculptedAthleteRig {
     this.setWorldDelta("spine_02", new THREE.Quaternion().setFromEuler(new THREE.Euler(totalBend[0] * 0.35, totalBend[1] * 0.35, totalBend[2] * 0.35)));
     this.setWorldDelta("spine_03", new THREE.Quaternion().setFromEuler(new THREE.Euler(totalBend[0] * 0.30, totalBend[1] * 0.30, totalBend[2] * 0.30)));
 
-    // Arms: compose hang-down offset from T-pose + pose Euler
+    // Upper arms: world swing Euler * humeral axial roll (external/internal rotation) * hang-down T-pose offset
     let lArm = lerpVec(s.lUpperArm, p.lUpperArm, t01);
     let rArm = lerpVec(s.rUpperArm, p.rUpperArm, t01);
     let lFore = lerpVec(s.lForearm, p.lForearm, t01);
     let rFore = lerpVec(s.rForearm, p.rForearm, t01);
+    let lTwist = lerp(s.lTwist ?? 0, p.lTwist ?? 0, t01);
+    let rTwist = lerp(s.rTwist ?? 0, p.rTwist ?? 0, t01);
+    const lWrist = lerp(s.lWristBend ?? 0, p.lWristBend ?? 0, t01);
+    const rWrist = lerp(s.rWristBend ?? 0, p.rWristBend ?? 0, t01);
 
     if (seq.circleMode) {
       const a = t01 * Math.PI * 2;
-      lArm = [Math.sin(a) * 0.45, 0, 1.45 + Math.cos(a) * 0.25];
-      rArm = [Math.sin(a) * 0.45, 0, -1.45 - Math.cos(a) * 0.25];
-      lFore = [-0.2, 0, 0];
-      rFore = [-0.2, 0, 0];
+      lArm = [Math.sin(a) * 0.28, 0, 1.48 + Math.cos(a) * 0.16];
+      rArm = [Math.sin(a) * 0.28, 0, -1.48 - Math.cos(a) * 0.16];
+      lFore = [-0.14, 0, 0];
+      rFore = [-0.14, 0, 0];
+      lTwist = 0;
+      rTwist = 0;
     }
 
-    const qPoseL = new THREE.Quaternion().setFromEuler(new THREE.Euler(lArm[0], lArm[1], lArm[2], "XYZ")).multiply(HANG_L_QUAT);
-    const qPoseR = new THREE.Quaternion().setFromEuler(new THREE.Euler(rArm[0], rArm[1], rArm[2], "XYZ")).multiply(HANG_R_QUAT);
-    this.setWorldDelta("upperarm_l", qPoseL);
-    this.setWorldDelta("upperarm_r", qPoseR);
+    // Swing around world X/Z, then spin humerus around its own vertical hang axis (Y) for realistic external rotation
+    const qSwingL = new THREE.Quaternion().setFromEuler(new THREE.Euler(lArm[0], 0, lArm[2], "XYZ"));
+    const qRollL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), lArm[1]);
+    this.setWorldDelta("upperarm_l", qSwingL.multiply(qRollL).multiply(HANG_L_QUAT));
 
-    // Forearms flex forward/up on local +X on BOTH left & right arms
-    this.setLocalEuler("lowerarm_l", -lFore[0], lFore[1], lFore[2]);
-    this.setLocalEuler("lowerarm_r", -rFore[0], rFore[1], rFore[2]);
+    const qSwingR = new THREE.Quaternion().setFromEuler(new THREE.Euler(rArm[0], 0, rArm[2], "XYZ"));
+    const qRollR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rArm[1]);
+    this.setWorldDelta("upperarm_r", qSwingR.multiply(qRollR).multiply(HANG_R_QUAT));
 
-    // Legs (thigh local X matches world X; shin local X matches knee backward flexion)
+    // Forearms: pure anatomical elbow flexion (+X) FIRST, then 45% radius/ulna twist (±Y)
+    const flexL = Math.max(0.02, Math.min(2.45, -lFore[0]));
+    const flexR = Math.max(0.02, Math.min(2.45, -rFore[0]));
+    this.setLocalEuler("lowerarm_l", flexL, -lTwist * 0.45 + lFore[1], lFore[2]);
+    this.setLocalEuler("lowerarm_r", flexR, rTwist * 0.45 + rFore[1], rFore[2]);
+
+    // Wrists: remaining 55% pronation/supination twist (±Y) + anatomical dorsiflexion (+Z left, -Z right)
+    this.setLocalEuler("hand_l", 0, -lTwist * 0.55, lWrist);
+    this.setLocalEuler("hand_r", 0, rTwist * 0.55, -rWrist);
+
+    // Legs
     const lTh = lerpVec(s.lThigh, p.lThigh, t01);
     const rTh = lerpVec(s.rThigh, p.rThigh, t01);
     const lSh = lerpVec(s.lShin, p.lShin, t01);
@@ -262,24 +284,52 @@ export class SculptedAthleteRig {
     this.setLocalEuler("calf_l", lSh[0], lSh[1], lSh[2]);
     this.setLocalEuler("calf_r", rSh[0], rSh[1], rSh[2]);
 
-    // Update props
-    this.setProp(seq.prop);
-    if (this.shortBarbell.visible) {
+    // Update props & finger grips
+    this.setProp(seq.prop, seq.flatHands ?? false, seq.flatLeftHand ?? false);
+
+    // Kinematic anchors (pull-up bar lock, floor-hand ground lock, barbell/center dumbbell tracking)
+    if (seq.prop === "pullup_bar") {
       this.root.updateMatrixWorld(true);
-      const hl = this.bones.get("hand_l")?.bone;
-      const hrB = this.bones.get("hand_r")?.bone;
-      if (hl && hrB) {
-        const lw = new THREE.Vector3();
-        const rw = new THREE.Vector3();
-        hl.getWorldPosition(lw);
-        hrB.getWorldPosition(rw);
-        const mid = lw.clone().add(rw).multiplyScalar(0.5);
-        this.root.worldToLocal(mid);
+      const pl = this.getPalmWorldPos("l");
+      const pr = this.getPalmWorldPos("r");
+      const mid = pl.add(pr).multiplyScalar(0.5);
+      this.root.worldToLocal(mid);
+      this.modelRoot.position.y += PULLUP_BAR_Y - mid.y;
+      this.modelRoot.position.z += PULLUP_BAR_Z - mid.z;
+    } else if (seq.pinHandsToFloor) {
+      this.root.updateMatrixWorld(true);
+      const pl = this.getPalmWorldPos("l");
+      const pr = this.getPalmWorldPos("r");
+      const minY = Math.min(pl.y, pr.y);
+      this.modelRoot.position.y += 0.045 - minY;
+    }
+
+    if (this.shortBarbell.visible || this.centerDumbbell.visible) {
+      this.root.updateMatrixWorld(true);
+      const lw = this.getPalmWorldPos("l");
+      const rw = this.getPalmWorldPos("r");
+      const mid = lw.clone().add(rw).multiplyScalar(0.5);
+      this.root.worldToLocal(mid);
+      if (this.shortBarbell.visible) {
         this.shortBarbell.position.copy(mid);
-        const dir = lw.sub(rw);
+        const dir = lw.clone().sub(rw);
         if (dir.lengthSq() > 0.0001) {
           this.shortBarbell.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
         }
+      }
+      if (this.centerDumbbell.visible) {
+        this.centerDumbbell.position.copy(mid);
+        // Align vertical shaft along body/forearm axis cleanly
+        const q = new THREE.Quaternion().setFromEuler(
+          new THREE.Euler(0, 0, Math.PI / 2, "XYZ"),
+        );
+        if (seq.centerDumbbellHorizontal) {
+          const dir = lw.clone().sub(rw);
+          if (dir.lengthSq() > 0.0001) {
+            q.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
+          }
+        }
+        this.centerDumbbell.quaternion.copy(q);
       }
     }
   }
@@ -298,14 +348,23 @@ export class SculptedAthleteRig {
     this.setLocalEuler(`thumb_03_${side}`, 0.55 * grip, 0, 0);
   }
 
-  public setProp(prop: RigPropType): void {
+  public setProp(prop: RigPropType, flatHands = false, flatLeftHand = false): void {
     this.lDumbbell.visible = prop === "dumbbell_pair";
     this.rDumbbell.visible = prop === "dumbbell_pair" || prop === "dumbbell_right";
+    this.centerDumbbell.visible = prop === "dumbbell_center";
     this.shortBarbell.visible = prop === "short_barbell";
     this.pullupBar.visible = prop === "pullup_bar";
 
-    const gripL = prop === "dumbbell_pair" || prop === "short_barbell" || prop === "pullup_bar" ? 1 : 0.22;
-    const gripR = prop !== "none" ? 1 : 0.22;
+    const gripL = flatHands || flatLeftHand
+      ? 0.04
+      : prop === "dumbbell_pair" || prop === "dumbbell_center" || prop === "short_barbell" || prop === "pullup_bar"
+        ? 1
+        : 0.22;
+    const gripR = flatHands
+      ? 0.04
+      : prop !== "none"
+        ? 1
+        : 0.22;
     this.applyHandGrip("l", gripL);
     this.applyHandGrip("r", gripR);
   }
@@ -320,7 +379,6 @@ export class SculptedAthleteRig {
 
   public createFloorStage(): THREE.Group {
     const g = new THREE.Group();
-    // Subtle concentric technical floor rings (Ref #2 aesthetic)
     const radii = [0.46, 0.74, 1.06, 1.42];
     radii.forEach((r, idx) => {
       const geo = new THREE.RingGeometry(r, r + 0.006, 72);

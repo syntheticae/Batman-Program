@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, Check, ChevronDown, Footprints, Play, Plus, RefreshCw } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, Play, Plus, RefreshCw } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -50,12 +50,6 @@ const MUSCLE_SHORT: Record<MuscleGroup, string> = {
   hamstrings: "Paha belakang",
   glutes: "Bokong",
   core: "Core",
-};
-
-const QUICK_PROTEIN_SHORT: Record<string, string> = {
-  telur: "Telur",
-  tempe: "Tempe",
-  tahu: "Tahu",
 };
 
 function computeActiveStreak(sessions: Session[]): number {
@@ -222,20 +216,6 @@ export function TodayScreen({
     if (closeSheet) setCheckInOpen(false);
   };
 
-  const quickBumpProtein = async (presetId: string) => {
-    await triggerHaptic("selection");
-    const next = { ...proteinCounts, [presetId]: (proteinCounts[presetId] ?? 0) + 1 };
-    setProteinCounts(next);
-    await persistCheckIn(next, steps, false);
-  };
-
-  const quickBumpSteps = async () => {
-    await triggerHaptic("selection");
-    const next = steps + 1000;
-    setSteps(next);
-    await persistCheckIn(proteinCounts, next, false);
-  };
-
   const toggleScheduleMode = async () => {
     const nextMode = scheduleMode === "cycle" ? "calendar" : "cycle";
     await triggerHaptic("selection");
@@ -386,7 +366,7 @@ export function TodayScreen({
           posePresetId="idle_vtaper"
           primaryMuscles={primaryMuscles}
           secondaryMuscles={secondaryMuscles}
-          height={286}
+          height={318}
           compact
         />
 
@@ -395,12 +375,12 @@ export function TodayScreen({
         </div>
 
         {/* Borderless 1-line exercise rows */}
-        <section>
+        <section className="pt-1">
           {day.isRecovery && day.recoveryChecklist ? (
             day.recoveryChecklist.map((line, i) => (
               <div
                 key={i}
-                className="hairline-b truncate py-2 text-[13px] text-white/80 last:border-0"
+                className="hairline-b truncate py-2.5 text-[13px] text-white/80 last:border-0"
               >
                 {line}
               </div>
@@ -409,7 +389,7 @@ export function TodayScreen({
             resolvedExercises.map(({ slot, exercise }, idx) => (
               <div
                 key={`${slot.slotId}-${idx}`}
-                className="hairline-b flex items-center justify-between gap-3 py-2 text-[13px] last:border-0"
+                className="hairline-b flex items-center justify-between gap-3 py-2.5 text-[13px] last:border-0"
               >
                 <span className="truncate text-white/90">{exercise.name}</span>
                 <span className="shrink-0 tabular-nums text-xs text-white/45">
@@ -418,46 +398,6 @@ export function TodayScreen({
               </div>
             ))
           )}
-        </section>
-
-        {/* Live Daily Fuel & Steps Quick Strip (1-tap Telur/Tempe/Tahu + Langkah) */}
-        <section className="space-y-2 pt-1">
-          <div className="flex items-center justify-between text-[11px] tabular-nums">
-            <span className="text-white/45">
-              Asupan hari ini · <strong className="text-white">+{totalProtein}g protein</strong>
-            </span>
-            <span className="text-white/45">
-              {(steps / 1000).toFixed(1).replace(".", ",")}rb / {(settings.profile.stepTarget / 1000).toFixed(1).replace(".", ",")}rb lkh
-            </span>
-          </div>
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {settings.proteinPresets.map((p) => {
-              const cnt = proteinCounts[p.id] ?? 0;
-              const short = QUICK_PROTEIN_SHORT[p.id] ?? p.label.split(" ")[0];
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => void quickBumpProtein(p.id)}
-                  className="pill-machined inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11.5px] font-medium text-white/90"
-                >
-                  <Plus size={11} className="text-white/60" />
-                  <span>{short}</span>
-                  {cnt > 0 && (
-                    <span className="ml-0.5 tabular-nums font-bold text-white">×{cnt}</span>
-                  )}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => void quickBumpSteps()}
-              className="pill-machined inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11.5px] font-medium text-white/90"
-            >
-              <Footprints size={11} className="text-white/60" />
-              <span>+1rb</span>
-            </button>
-          </div>
         </section>
       </div>
 
