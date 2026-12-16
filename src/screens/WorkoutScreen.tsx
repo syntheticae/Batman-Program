@@ -780,12 +780,12 @@ export function WorkoutScreen({
                 ? "none"
                 : undefined
           }
-          height={292}
+          height={244}
         />
       </div>
 
       {/* Lower Deck — Zero duplicate chips, numbered progress dots, 44pt controls */}
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         {/* Numbered exercise progress dots */}
         {day.slots.length > 1 && (
           <div

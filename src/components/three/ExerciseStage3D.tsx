@@ -37,44 +37,41 @@ export function ExerciseStage3D({
     [seq, propOverride],
   );
 
-  const [reducedMotion, setReducedMotion] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
-  const [staticPhase, setStaticPhase] = useState<0 | 1>(1);
   const [webglFallback, setWebglFallback] = useState(false);
 
   const stateRef = useRef({
     playing: true,
     slowMo: false,
-    reducedMotion: false,
-    staticPhase: 1 as 0 | 1,
+    posePresetId,
+    effectiveSeq,
+    primaryMuscles,
+    secondaryMuscles,
+    propOverride,
+    compact,
+    simTime: 0,
     azimuth: effectiveSeq.defaultAzimuth,
     polar: effectiveSeq.defaultPolar,
   });
 
   useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const update = () => {
-      const rm = Boolean(mq?.matches);
-      setReducedMotion(rm);
-      stateRef.current.reducedMotion = rm;
-      if (rm) setPlaying(false);
-    };
-    update();
-    mq?.addEventListener?.("change", update);
-    return () => mq?.removeEventListener?.("change", update);
-  }, []);
-
-  useEffect(() => {
     stateRef.current.playing = playing;
     stateRef.current.slowMo = slowMo;
-    stateRef.current.staticPhase = staticPhase;
-  }, [playing, slowMo, staticPhase]);
+  }, [playing, slowMo]);
 
   useEffect(() => {
+    const presetChanged = stateRef.current.posePresetId !== posePresetId;
+    stateRef.current.posePresetId = posePresetId;
+    stateRef.current.effectiveSeq = effectiveSeq;
+    stateRef.current.primaryMuscles = primaryMuscles;
+    stateRef.current.secondaryMuscles = secondaryMuscles;
+    stateRef.current.propOverride = propOverride;
+    stateRef.current.compact = compact;
     stateRef.current.azimuth = effectiveSeq.defaultAzimuth;
     stateRef.current.polar = effectiveSeq.defaultPolar;
-  }, [effectiveSeq]);
+    if (presetChanged) stateRef.current.simTime = 0;
+  }, [posePresetId, effectiveSeq, primaryMuscles, secondaryMuscles, propOverride, compact]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -85,12 +82,15 @@ export function ExerciseStage3D({
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: true,
+        preserveDrawingBuffer: true,
         powerPreference: "high-performance",
       });
     } catch {
       setWebglFallback(true);
       return;
     }
+
+    renderer.setClearColor(0x000000, 0);
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -173,58 +173,61 @@ export function ExerciseStage3D({
       });
 
     let rafId = 0;
-    let simTime = 0;
-    let lastTs = performance.now();
+    let lastTs: number | null = null;
+    const resetClock = () => {
+      lastTs = null;
+    };
+    document.addEventListener("visibilitychange", resetClock);
+    window.addEventListener("pageshow", resetClock);
 
     const renderFrame = (ts: number) => {
-      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      const dt = lastTs === null ? 0.016 : Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
       const s = stateRef.current;
-      let t01: number = s.staticPhase;
+      const seqNow = s.effectiveSeq;
 
-      if (!s.reducedMotion) {
-        if (s.playing) simTime += dt * (s.slowMo ? 0.5 : 1);
-        const p = (simTime % effectiveSeq.cycleSec) / effectiveSeq.cycleSec;
-        if (effectiveSeq.circleMode) {
-          t01 = p;
-        } else if (p < 0.35) {
-          t01 = 0.5 - 0.5 * Math.cos(Math.PI * (p / 0.35));
-        } else if (p < 0.5) {
-          t01 = 1;
-        } else {
-          t01 = 0.5 + 0.5 * Math.cos(Math.PI * ((p - 0.5) / 0.5));
-        }
+      if (s.playing) s.simTime += dt * (s.slowMo ? 0.5 : 1);
+      const p = (s.simTime % seqNow.cycleSec) / seqNow.cycleSec;
+      let t01: number;
+      if (seqNow.circleMode) {
+        t01 = p;
+      } else if (p < 0.35) {
+        t01 = 0.5 - 0.5 * Math.cos(Math.PI * (p / 0.35));
+      } else if (p < 0.5) {
+        t01 = 1;
+      } else {
+        t01 = 0.5 + 0.5 * Math.cos(Math.PI * ((p - 0.5) / 0.5));
+      }
 
-        if (tempoPhaseRef.current) {
-          const nextLabel = effectiveSeq.circleMode
-            ? "Putar stabil"
-            : p < 0.35
-              ? "Angkat"
-              : p < 0.5
-                ? "Tahan"
-                : "Turun pelan";
-          if (tempoPhaseRef.current.textContent !== nextLabel) {
-            tempoPhaseRef.current.textContent = nextLabel;
-          }
+      if (tempoPhaseRef.current) {
+        const nextLabel = seqNow.circleMode
+          ? "Putar stabil"
+          : p < 0.35
+            ? "Angkat"
+            : p < 0.5
+              ? "Tahan"
+              : "Turun pelan";
+        if (tempoPhaseRef.current.textContent !== nextLabel) {
+          tempoPhaseRef.current.textContent = nextLabel;
         }
       }
 
-      const pulse = effectiveSeq.circleMode ? 0.72 : t01;
+      const pulse = seqNow.circleMode ? 0.72 : t01;
       if (activeSculpted) {
-        activeSculpted.applyIKPose(posePresetId, t01, propOverride);
-        activeSculpted.setHighlightedMuscles(primaryMuscles, secondaryMuscles, pulse);
+        activeSculpted.applyIKPose(s.posePresetId, t01, s.propOverride);
+        activeSculpted.setHighlightedMuscles(s.primaryMuscles, s.secondaryMuscles, pulse);
       } else if (fallbackRig) {
-        applyPoseFrame(fallbackRig, effectiveSeq, t01);
-        fallbackRig.setHighlightedMuscles(primaryMuscles, secondaryMuscles, pulse);
+        applyPoseFrame(fallbackRig, seqNow, t01);
+        fallbackRig.setHighlightedMuscles(s.primaryMuscles, s.secondaryMuscles, pulse);
       }
 
-      const dist = effectiveSeq.camDist ?? (compact ? 3.2 : 3.35);
+      const dist = seqNow.camDist ?? (s.compact ? 3.2 : 3.35);
       camera.position.set(
         dist * Math.sin(s.polar) * Math.sin(s.azimuth),
-        effectiveSeq.targetY + dist * Math.cos(s.polar),
+        seqNow.targetY + dist * Math.cos(s.polar),
         dist * Math.sin(s.polar) * Math.cos(s.azimuth),
       );
-      camera.lookAt(0, effectiveSeq.targetY, 0);
+      camera.lookAt(0, seqNow.targetY, 0);
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(renderFrame);
     };
@@ -243,13 +246,16 @@ export function ExerciseStage3D({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", resetClock);
+      window.removeEventListener("pageshow", resetClock);
       window.removeEventListener("resize", onResize);
       activeSculpted?.dispose();
       fallbackRig?.dispose();
       envRT.dispose();
       renderer.dispose();
+      renderer.forceContextLoss?.();
     };
-  }, [effectiveSeq, primaryMuscles, secondaryMuscles, height, compact]);
+  }, [height]);
 
   const dragRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -293,7 +299,7 @@ export function ExerciseStage3D({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black to-transparent"
       />
 
-      {!compact && tempoText && !reducedMotion && (
+      {!compact && tempoText && (
         <div className="pill-machined pointer-events-none absolute bottom-3 left-5 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs tabular-nums">
           <span ref={tempoPhaseRef} className="font-semibold text-white">
             Angkat
@@ -304,44 +310,25 @@ export function ExerciseStage3D({
 
       {!compact && (
         <div className="absolute bottom-3 right-5 flex items-center gap-2">
-          {reducedMotion ? (
-            ([0, 1] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setStaticPhase(p)}
-                className={`hit-44 rounded-full px-3 py-1.5 text-xs ${
-                  staticPhase === p
-                    ? "bg-white font-semibold text-black"
-                    : "bg-white/10 text-white/80"
-                }`}
-              >
-                {p === 0 ? "Awal" : "Puncak"}
-              </button>
-            ))
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-label={playing ? "Jeda animasi" : "Putar animasi"}
-                onClick={() => setPlaying((v) => !v)}
-                className="glass-circle hit-44 h-9 w-9 text-white/85"
-              >
-                {playing ? <Pause size={13} /> : <Play size={13} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSlowMo((v) => !v)}
-                className={`hit-44 h-9 rounded-full px-3 text-xs tabular-nums transition ${
-                  slowMo
-                    ? "bg-white font-semibold text-black"
-                    : "bg-white/12 text-white/80 backdrop-blur-md"
-                }`}
-              >
-                0,5×
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            aria-label={playing ? "Jeda animasi" : "Putar animasi"}
+            onClick={() => setPlaying((v) => !v)}
+            className="glass-circle hit-44 h-9 w-9 text-white/85"
+          >
+            {playing ? <Pause size={13} /> : <Play size={13} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSlowMo((v) => !v)}
+            className={`hit-44 h-9 rounded-full px-3 text-xs tabular-nums transition ${
+              slowMo
+                ? "bg-white font-semibold text-black"
+                : "bg-white/12 text-white/80 backdrop-blur-md"
+            }`}
+          >
+            0,5×
+          </button>
         </div>
       )}
     </div>

@@ -5,11 +5,11 @@ import * as THREE from "three";
 import { EXERCISES } from "@/data/exercises";
 import { IK_EXERCISES, evaluateExerciseIK } from "./ikExercisesB";
 import {
-  computeHandWorldQuat,
   getPalmLocalOffset,
-  palmToWristTarget,
-  setBoneWorldQuat,
+  measureLocalTwistDeg,
+  measureWristBendDeg,
   setFootWorldFlat,
+  solveArmChain,
   solveTwoBoneIK,
 } from "./ikSolver";
 
@@ -143,31 +143,72 @@ describe("4-Limb IK Exercise Catalog Biomechanical Audit", () => {
           }
         }
 
-        // Arms
+        const NEUTRAL_WRIST_PRESETS = new Set([
+          "overhead_press",
+          "half_kneeling_press",
+          "short_barbell_ohp",
+          "arnold_press",
+          "db_curl",
+          "short_barbell_curl",
+          "concentration_curl",
+          "hammer_curl",
+          "cross_hammer_curl",
+        ]);
+
+        // Arms (shared solveArmChain with scapulohumeral rhythm + joint twist & wrist neutral checks)
         for (const side of ["l", "r"] as const) {
           const hs = side === "l" ? spec.leftHand : spec.rightHand;
-          const ua = bones.get(`upperarm_${side}`)!.bone;
-          const la = bones.get(`lowerarm_${side}`)!.bone;
-          const hd = bones.get(`hand_${side}`)!.bone;
+          const cl = bones.get(`clavicle_${side}`);
+          const ua = bones.get(`upperarm_${side}`)!;
+          const la = bones.get(`lowerarm_${side}`)!;
+          const hd = bones.get(`hand_${side}`)!;
           const palmTgt = new THREE.Vector3(...hs.palmPos);
           const pole = new THREE.Vector3(...hs.elbowPole);
-          const pNorm = new THREE.Vector3(...hs.palmNormal).normalize();
-          const shPos = new THREE.Vector3();
-          ua.getWorldPosition(shPos);
-          let fDir = hs.fingerDir ? new THREE.Vector3(...hs.fingerDir).normalize() : palmTgt.clone().sub(shPos).normalize();
-          let qH = computeHandWorldQuat(side, fDir, pNorm);
-          let wTgt = palmToWristTarget(side, palmTgt, qH);
-          let solved = solveTwoBoneIK(ua, la, hd, wTgt, pole, 0);
-          if (!hs.fingerDir) {
-            fDir = solved.endPos.clone().sub(solved.midPos).normalize();
-            qH = computeHandWorldQuat(side, fDir, pNorm);
-            wTgt = palmToWristTarget(side, palmTgt, qH);
-            solved = solveTwoBoneIK(ua, la, hd, wTgt, pole, 0);
-          }
-          setBoneWorldQuat(hd, qH);
+          const pNorm = new THREE.Vector3(...hs.palmNormal);
+          const solved = solveArmChain({
+            side,
+            clavicle: cl,
+            upperarm: ua,
+            lowerarm: la,
+            hand: hd,
+            palmTarget: palmTgt,
+            polePos: pole,
+            desiredPalmNorm: pNorm,
+            fingerDir: hs.fingerDir ? new THREE.Vector3(...hs.fingerDir) : undefined,
+            baseClavicleLift: spec.clavicleLift ?? 0,
+          });
           root.updateMatrixWorld(true);
 
-          const actualPalm = hd.localToWorld(getPalmLocalOffset(side));
+          const shTwist = measureLocalTwistDeg(ua.bone.quaternion, ua.restLocalQuat);
+          const elTwist = measureLocalTwistDeg(la.bone.quaternion, la.restLocalQuat);
+          const wrTwist = measureLocalTwistDeg(hd.bone.quaternion, hd.restLocalQuat);
+          const wrBend = measureWristBendDeg(hd.bone.quaternion);
+          const isPressOffHand = side === "l" && spec.prop.type === "dumbbell_right";
+
+          if (shTwist > 95) {
+            failures.push(`${presetId} t=${t} ua_${side} EXCESS_TWIST=${shTwist.toFixed(0)}deg`);
+          }
+          if (elTwist > 85) {
+            failures.push(`${presetId} t=${t} la_${side} EXCESS_TWIST=${elTwist.toFixed(0)}deg`);
+          }
+          if (wrTwist > 85) {
+            failures.push(`${presetId} t=${t} hd_${side} EXCESS_TWIST=${wrTwist.toFixed(0)}deg`);
+          }
+          if (NEUTRAL_WRIST_PRESETS.has(presetId) && !isPressOffHand && wrBend > 35) {
+            failures.push(`${presetId} t=${t} hd_${side} WRIST_BEND=${wrBend.toFixed(0)}deg`);
+          }
+          if (presetId === "overhead_press" && t === 0) {
+            if (Math.abs(solved.midPos.x) < 0.3) {
+              failures.push(`${presetId} t=0 elbow_${side} TOO_NARROW x=${solved.midPos.x.toFixed(2)}`);
+            }
+            if (Math.abs(solved.midPos.x - solved.endPos.x) > 0.08) {
+              failures.push(
+                `${presetId} t=0 forearm_${side} NOT_VERTICAL dx=${Math.abs(solved.midPos.x - solved.endPos.x).toFixed(2)}`,
+              );
+            }
+          }
+
+          const actualPalm = hd.bone.localToWorld(getPalmLocalOffset(side));
           const handErr = actualPalm.distanceTo(palmTgt);
           if (handErr > 0.03) {
             failures.push(`${presetId} t=${t} hand_${side} UNREACHABLE err=${handErr.toFixed(3)}m actual=${actualPalm.toArray().map((v) => v.toFixed(2))} tgt=${hs.palmPos.map((v) => v.toFixed(2))}`);

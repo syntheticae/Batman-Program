@@ -224,14 +224,14 @@ export function TodayScreen({
   const readinessShort =
     activeReadinessScore >= 70 ? "Siap" : activeReadinessScore >= 55 ? "Sedang" : "Rendah";
 
-  // Dynamic hero: animates the first exercise of a workout day; standing pose on recovery days
+  // Dynamic hero: animates the first exercise of a workout day; active arm circles on recovery days
   const heroPresetId = day.isRecovery
-    ? "idle_vtaper"
-    : resolvedExercises[0]?.exercise.posePresetId ?? "idle_vtaper";
+    ? "arm_circles"
+    : resolvedExercises[0]?.exercise.posePresetId ?? "arm_circles";
 
   return (
     <div className="app-scroll-shell flex flex-col justify-between">
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {/* Clean 1-line top bar with labeled readiness pill */}
         <header className="flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -407,11 +407,11 @@ export function TodayScreen({
             posePresetId={heroPresetId}
             primaryMuscles={primaryMuscles}
             secondaryMuscles={secondaryMuscles}
-            height={292}
+            height={236}
             compact
           />
         ) : (
-          <div style={{ height: 292 }} />
+          <div style={{ height: 236 }} />
         )}
 
         <div className="-mt-2 text-center text-xs tracking-wide text-white/55">
@@ -419,12 +419,12 @@ export function TodayScreen({
         </div>
 
         {/* Borderless tappable 1-line exercise rows (tap to open 3D preview sheet!) */}
-        <section className="pt-1">
+        <section className="pt-0.5">
           {day.isRecovery && day.recoveryChecklist ? (
             day.recoveryChecklist.map((line, i) => (
               <div
                 key={i}
-                className="hairline-b truncate py-2.5 text-[13px] text-white/85 last:border-0"
+                className="hairline-b truncate py-2 text-[13px] text-white/85 last:border-0"
               >
                 {line}
               </div>
@@ -438,7 +438,7 @@ export function TodayScreen({
                   void triggerHaptic("selection");
                   setPreviewItem({ exercise, setsOverride: slot.setsOverride });
                 }}
-                className="hairline-b flex min-h-[44px] w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] transition active:opacity-70 last:border-0"
+                className="hairline-b hit-44 flex min-h-[42px] w-full items-center justify-between gap-3 py-2 text-left text-[13px] transition active:opacity-70 last:border-0"
               >
                 <span className="truncate text-white/90">{exercise.name}</span>
                 <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-xs text-white/55">
@@ -454,7 +454,7 @@ export function TodayScreen({
       </div>
 
       {/* Slim 44px Primary Action Deck (3 clear states, strictly 1 primary CTA) */}
-      <div className="pt-4">
+      <div className="pt-3">
         {activeDraft ? (
           <button
             type="button"

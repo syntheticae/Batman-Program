@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronRight, Copy, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, ShieldCheck } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -49,7 +49,7 @@ export function ReportScreen({
   onToast,
 }: ReportScreenProps) {
   const [range, setRange] = useState<28 | 84 | "all">("all");
-  const [showFull, setShowFull] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
 
   const markdown = useMemo(
     () =>
@@ -227,25 +227,29 @@ export function ReportScreen({
         </div>
       </div>
 
-      {/* Borderless Collapsible Preview */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-white/55">Pratinjau Markdown</span>
-          <button
-            type="button"
-            onClick={() => setShowFull((v) => !v)}
-            className="hit-44 px-1 py-0.5 font-medium text-white/80"
-          >
-            {showFull ? "Ringkas" : "Perluas"}
-          </button>
-        </div>
-        <pre
-          className={`surface-ghost no-scrollbar overflow-x-auto whitespace-pre-wrap rounded-2xl p-3.5 font-mono text-xs leading-relaxed text-white/75 ${
-            showFull ? "max-h-[420px]" : "max-h-44"
-          } overflow-y-auto`}
+      {/* Minimalist Default-Hidden Markdown Preview Toggle */}
+      <div className="text-[13px]">
+        <button
+          type="button"
+          aria-expanded={showPreview}
+          onClick={() => setShowPreview((v) => !v)}
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90"
         >
-          {markdown}
-        </pre>
+          <span>Pratinjau Markdown</span>
+          <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
+            <span>{showPreview ? "Sembunyikan" : "Tampilkan"}</span>
+            <ChevronDown
+              size={15}
+              className={`text-white/45 transition-transform ${showPreview ? "rotate-180" : ""}`}
+            />
+          </span>
+        </button>
+
+        {showPreview && (
+          <pre className="no-scrollbar mt-2.5 max-h-64 overflow-x-auto overflow-y-auto whitespace-pre-wrap rounded-2xl bg-white/[0.03] p-3.5 font-mono text-[11.5px] leading-relaxed text-white/70">
+            {markdown}
+          </pre>
+        )}
       </div>
 
       {/* Borderless flat 1-line export & backup rows */}

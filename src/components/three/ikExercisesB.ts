@@ -423,10 +423,10 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
 
   // Concentration Curl: seated solidly on low monochrome seat, left palm ON TOP of left thigh, right elbow braced inside right thigh!
   concentration_curl: (t) => {
-    const ang = lr(-1.26, 0.88, t);
-    const elbowY = 0.62;
+    const ang = lr(-1.15, 0.78, t);
+    const elbowY = 0.65;
     const elbowZ = 0.16;
-    const r = 0.21;
+    const r = 0.22;
     const hy = elbowY + Math.sin(ang) * r;
     const hz = elbowZ + Math.cos(ang) * r;
     const pNorm: Vec3 = [0.22, Math.cos(ang) * 0.85, -Math.sin(ang) * 0.85 + 0.12];
@@ -443,8 +443,8 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
         grip: 0.04,
       },
       rightHand: {
-        palmPos: [lr(-0.14, -0.11, t), hy, hz],
-        elbowPole: [-0.2, 0.52, 0.2],
+        palmPos: [lr(-0.17, -0.14, t), hy, hz],
+        elbowPole: [-0.22, 0.52, 0.12],
         palmNormal: pNorm,
         grip: 1,
       },

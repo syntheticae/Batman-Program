@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import type { AppSettings } from "@/types/domain";
-import { formatWeightId, getPlateLadder } from "@/lib/engine/plates";
+import { formatWeightId } from "@/lib/engine/plates";
 import { inchesToCm } from "@/lib/engine/metrics";
 import { localIso } from "@/lib/date";
 import { triggerHaptic } from "@/lib/platform";
@@ -12,27 +12,17 @@ interface OnboardingScreenProps {
 }
 
 export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2>(1);
   const [handleKg, setHandleKg] = useState<number>(settings.equipment.handleWithCollarsKg);
   const [estimated, setEstimated] = useState<boolean>(settings.equipment.handleEstimated);
   const [rodKg, setRodKg] = useState<number>(settings.equipment.connectorRodKg);
+  const [showManualWeight, setShowManualWeight] = useState(false);
 
   const [armState, setArmState] = useState<"rileks" | "menekuk">("rileks");
   const [armSide, setArmSide] = useState<"kanan" | "kiri">("kanan");
   const [waistPoint, setWaistPoint] = useState<"pusar" | "tersempit">("pusar");
   const [chestIn, setChestIn] = useState<string>("");
   const [saving, setSaving] = useState(false);
-
-  const previewLadder = useMemo(
-    () =>
-      getPlateLadder("adjustable_pair", {
-        ...settings.equipment,
-        handleWithCollarsKg: handleKg,
-        handleEstimated: estimated,
-        connectorRodKg: rodKg,
-      }),
-    [settings.equipment, handleKg, estimated, rodKg],
-  );
 
   const handleFinish = async () => {
     setSaving(true);
@@ -67,8 +57,8 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
   };
 
   return (
-    <div className="app-scroll-shell flex flex-col justify-between pb-8">
-      <div className="space-y-8">
+    <div className="app-scroll-shell flex flex-col justify-between pb-6">
+      <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
@@ -79,7 +69,7 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
             <span className="font-serif-hero text-2xl text-white">Batman</span>
           </div>
           <div className="flex gap-1.5">
-            {[1, 2, 3].map((n) => (
+            {[1, 2].map((n) => (
               <span
                 key={n}
                 className={`h-1 rounded-full transition-all ${
@@ -91,116 +81,151 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
         </div>
 
         {step === 1 && (
-          <div className="space-y-7 pt-2">
+          <div className="space-y-5 pt-1">
             <div>
               <h1 className="font-serif-hero text-[36px] leading-tight text-white">
-                Berat handle + 2 mur
+                Alat lo sudah siap
               </h1>
-              <p className="mt-1.5 text-xs text-white/50">
-                Plat &amp; handle disimpan terpisah. Progresi tetap berbasis plat.
+              <p className="mt-1.5 text-xs leading-relaxed text-white/60">
+                Semua berat sudah dihitung otomatis dari set 20 kg lo. Tiap sesi app tinggal kasih
+                tahu plat yang dipasang.
               </p>
             </div>
 
-            <div className="flex flex-col items-center py-4">
-              <div className="flex items-center gap-7">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEstimated(false);
-                    setHandleKg((v) => Math.max(0, Math.round((v - 0.05) * 100) / 100));
-                  }}
-                  className="glass-circle h-12 w-12 text-xl"
-                >
-                  −
-                </button>
-                <div className="font-serif-hero tabular-nums whitespace-nowrap text-[56px] leading-none text-white">
-                  {formatWeightId(handleKg)}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEstimated(false);
-                    setHandleKg((v) => Math.min(3, Math.round((v + 0.05) * 100) / 100));
-                  }}
-                  className="glass-circle h-12 w-12 text-xl"
-                >
-                  +
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setHandleKg(0.5);
-                  setEstimated(true);
-                }}
-                className={`mt-5 rounded-full px-4 py-1.5 text-xs transition ${
-                  estimated ? "bg-white/15 text-white" : "text-white/45"
-                }`}
-              >
-                {estimated ? "✓ " : ""}Belum ditimbang · pakai estimasi 0,5 kg
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="hairline-b flex items-center justify-between py-3">
-                <span className="text-white/60">Batang penghubung (40 cm)</span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setRodKg((v) => Math.max(0, Math.round((v - 0.05) * 100) / 100))}
-                    className="glass-circle h-7 w-7 text-sm"
-                  >
-                    −
-                  </button>
-                  <span className="tabular-nums font-medium text-white">
-                    {formatWeightId(rodKg)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRodKg((v) => Math.min(2, Math.round((v + 0.05) * 100) / 100))}
-                    className="glass-circle h-7 w-7 text-sm"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between py-1 text-[11.5px] tabular-nums text-white/50">
-                <span>Tangga total</span>
-                <span className="text-white/80">
-                  {previewLadder
-                    .slice(4)
-                    .map((s) => `${s.plateKg}→${String(s.totalKg).replace(".", ",")}`)
-                    .join(" · ")}{" "}
-                  kg
+            <div className="text-xs">
+              <div className="hairline-b flex items-center justify-between gap-3 py-3">
+                <span className="text-white/55">Set Dumbbell 20 kg</span>
+                <span className="tabular-nums text-right text-white">
+                  19 kg plat (4×2 · 4×1,5 · 4×1,25)
                 </span>
               </div>
+              <div className="hairline-b flex items-center justify-between gap-3 py-3">
+                <span className="text-white/55">1 gagang + 2 mur</span>
+                <span className="tabular-nums text-right text-white">
+                  <strong>{formatWeightId(handleKg)}</strong>{" "}
+                  <span className="text-white/50">
+                    ({estimated ? "otomatis · sisa 1 kg ÷ 2" : "diukur"})
+                  </span>
+                </span>
+              </div>
+              <div className="hairline-b flex items-center justify-between gap-3 py-3">
+                <span className="text-white/55">Batang penghubung</span>
+                <span className="tabular-nums text-right text-white">
+                  <strong>{formatWeightId(rodKg)}</strong>{" "}
+                  <span className="text-white/50">
+                    ({rodKg === 0.4 ? "estimasi 40 cm" : "disesuaikan"})
+                  </span>
+                </span>
+              </div>
+              <div className="hairline-b flex items-center justify-between gap-3 py-3">
+                <span className="text-white/55">Alat lain</span>
+                <span className="text-right text-white">Sepasang 3 kg · Pull-up bar</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <span className="text-white/55">Catatan awal 12–13 Des</span>
+                <span className="tabular-nums text-right text-white">
+                  OHP 7 · Lat 3 · Squat 7 kg
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                aria-expanded={showManualWeight}
+                onClick={() => setShowManualWeight((v) => !v)}
+                className="hit-44 inline-flex items-center gap-1.5 text-xs font-medium text-white/60 hover:text-white"
+              >
+                <span>Punya timbangan? Ubah berat gagang</span>
+                <ChevronDown
+                  size={13}
+                  className={`transition-transform ${showManualWeight ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {showManualWeight && (
+                <div className="surface-ghost space-y-3 rounded-2xl p-3.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/75">1 gagang + 2 mur</span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEstimated(false);
+                          setHandleKg((v) => Math.max(0, Math.round((v - 0.05) * 100) / 100));
+                        }}
+                        className="glass-circle hit-44 h-8 w-8 text-sm"
+                      >
+                        −
+                      </button>
+                      <span className="w-12 text-center tabular-nums font-semibold text-white">
+                        {formatWeightId(handleKg)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEstimated(false);
+                          setHandleKg((v) => Math.min(3, Math.round((v + 0.05) * 100) / 100));
+                        }}
+                        className="glass-circle hit-44 h-8 w-8 text-sm"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/75">Batang penghubung (40 cm)</span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRodKg((v) => Math.max(0, Math.round((v - 0.05) * 100) / 100))
+                        }
+                        className="glass-circle hit-44 h-8 w-8 text-sm"
+                      >
+                        −
+                      </button>
+                      <span className="w-12 text-center tabular-nums font-semibold text-white">
+                        {formatWeightId(rodKg)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRodKg((v) => Math.min(2, Math.round((v + 0.05) * 100) / 100))
+                        }
+                        className="glass-circle hit-44 h-8 w-8 text-sm"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {step === 2 && (
-          <div className="space-y-6 pt-2">
+          <div className="space-y-5 pt-1">
             <div>
               <h1 className="font-serif-hero text-[36px] leading-tight text-white">
-                Protokol pengukuran
+                Cara ukur mingguan
               </h1>
-              <p className="mt-1.5 text-xs text-white/50">
-                Tetapkan satu posisi agar tren mingguan konsisten.
+              <p className="mt-1.5 text-xs leading-relaxed text-white/60">
+                Pilihan paling gampang untuk pemula sudah aktif. Tinggal konfirmasi.
               </p>
             </div>
 
             <div className="space-y-4 text-xs">
               <div className="space-y-2">
-                <div className="text-white/50">Posisi lengan atas</div>
+                <div className="text-white/55">Posisi lengan atas</div>
                 <div className="segmented-track grid-cols-2">
                   {(["rileks", "menekuk"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setArmState(opt)}
-                      className={`segmented-btn ${armState === opt ? "segmented-btn-active" : ""}`}
+                      className={`segmented-btn hit-44 ${armState === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt === "rileks" ? "Rileks lurus" : "Menekuk (flex)"}
                     </button>
@@ -209,14 +234,14 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
               </div>
 
               <div className="space-y-2">
-                <div className="text-white/50">Sisi lengan</div>
+                <div className="text-white/55">Sisi lengan</div>
                 <div className="segmented-track grid-cols-2">
                   {(["kanan", "kiri"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setArmSide(opt)}
-                      className={`segmented-btn capitalize ${armSide === opt ? "segmented-btn-active" : ""}`}
+                      className={`segmented-btn hit-44 capitalize ${armSide === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt}
                     </button>
@@ -225,14 +250,14 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
               </div>
 
               <div className="space-y-2">
-                <div className="text-white/50">Titik lingkar pinggang</div>
+                <div className="text-white/55">Titik lingkar pinggang</div>
                 <div className="segmented-track grid-cols-2">
                   {(["pusar", "tersempit"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setWaistPoint(opt)}
-                      className={`segmented-btn ${waistPoint === opt ? "segmented-btn-active" : ""}`}
+                      className={`segmented-btn hit-44 ${waistPoint === opt ? "segmented-btn-active" : ""}`}
                     >
                       {opt === "pusar" ? "Setinggi pusar" : "Bagian tersempit"}
                     </button>
@@ -240,70 +265,40 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
                 </div>
               </div>
 
-              <div className="hairline-b flex items-center justify-between gap-3 pt-2 pb-2">
-                <span className="shrink-0 text-white/55">Lingkar dada (inci, opsional)</span>
+              <p className="text-xs text-white/50">
+                Rileks lurus &amp; setinggi pusar paling konsisten untuk pemula.
+              </p>
+
+              <div className="hairline-b flex items-center justify-between gap-3 pt-1 pb-2.5">
+                <span className="shrink-0 text-white/60">Lingkar dada (inci)</span>
                 <input
                   type="text"
                   inputMode="decimal"
-                  placeholder="36.5"
+                  placeholder="Lewati dulu jika belum diukur"
                   value={chestIn}
                   onChange={(e) => setChestIn(e.target.value)}
-                  className="w-24 bg-transparent text-right text-sm tabular-nums text-white placeholder:text-white/25 focus:outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-right text-xs tabular-nums text-white placeholder:text-white/35 focus:outline-none"
                 />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="space-y-6 pt-2">
-            <div>
-              <h1 className="font-serif-hero text-[36px] leading-tight text-white">
-                Semua siap.
-              </h1>
-              <p className="mt-1.5 text-xs text-white/50">
-                Riwayat awal 12–13 Des &amp; perangkat lokal sudah aktif.
-              </p>
-            </div>
-
-            <div className="text-xs">
-              <div className="hairline-b flex items-center justify-between py-3.5">
-                <span className="text-white/50">Ukuran 12 Des</span>
-                <span className="tabular-nums text-white">35 in · Bahu 16 in · Lengan 13 in</span>
-              </div>
-              <div className="hairline-b flex items-center justify-between py-3.5">
-                <span className="text-white/50">Sesi 13 Des</span>
-                <span className="tabular-nums text-white">OHP 7 kg · Lat 3 kg · Squat 7 kg</span>
-              </div>
-              <div className="hairline-b flex items-center justify-between py-3.5">
-                <span className="text-white/50">Protokol</span>
-                <span className="capitalize text-white">
-                  {armState} ({armSide}) · {waistPoint}
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-3.5">
-                <span className="text-white/50">Alat rumah</span>
-                <span className="text-white">Set 20 kg · 3 kg · Pull-up bar</span>
               </div>
             </div>
           </div>
         )}
       </div>
 
-      <div className="mt-8 flex items-center gap-3">
-        {step > 1 && (
+      <div className="mt-6 flex items-center gap-3">
+        {step === 2 && (
           <button
             type="button"
-            onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+            onClick={() => setStep(1)}
             className="glass-btn-quiet px-5"
           >
             Kembali
           </button>
         )}
-        {step < 3 ? (
+        {step === 1 ? (
           <button
             type="button"
-            onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+            onClick={() => setStep(2)}
             className="glass-btn-primary flex-1"
           >
             <span>Lanjut</span>

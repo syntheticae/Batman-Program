@@ -104,19 +104,17 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
     pelvisPos: [0, 0.945, -0.043],
     pelvisRot: [0, 0, 0],
     spineBend: [lr(0.02, -0.03, t), 0, 0],
-    clavicleLift: lr(0.02, 0.12, t),
+    clavicleLift: lr(0, 0.06, t),
     leftHand: {
-      palmPos: [lr(0.35, 0.27, t), lr(1.5, 1.94, t), lr(0.11, 0.02, t)],
-      elbowPole: [lr(0.52, 0.4, t), lr(1.18, 1.56, t), lr(0.28, 0.14, t)],
+      palmPos: [lr(0.37, 0.27, t), lr(1.64, 1.94, t), lr(0.08, 0.02, t)],
+      elbowPole: [lr(0.58, 0.44, t), lr(1.2, 1.56, t), lr(0.3, 0.24, t)],
       palmNormal: [0, 0, 1],
-      fingerDir: [0, 1, 0.15],
       grip: 1,
     },
     rightHand: {
-      palmPos: [lr(-0.35, -0.27, t), lr(1.5, 1.94, t), lr(0.11, 0.02, t)],
-      elbowPole: [lr(-0.52, -0.4, t), lr(1.18, 1.56, t), lr(0.28, 0.14, t)],
+      palmPos: [lr(-0.37, -0.27, t), lr(1.64, 1.94, t), lr(0.08, 0.02, t)],
+      elbowPole: [lr(-0.58, -0.44, t), lr(1.2, 1.56, t), lr(0.3, 0.24, t)],
       palmNormal: [0, 0, 1],
-      fingerDir: [0, 1, 0.15],
       grip: 1,
     },
     leftLeg: STAND_L_LEG,
@@ -128,7 +126,7 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
     pelvisPos: [0, 0.56, -0.02],
     pelvisRot: [0, 0, 0],
     spineBend: [0.02, 0, 0],
-    clavicleLift: lr(0.02, 0.1, t),
+    clavicleLift: lr(0, 0.05, t),
     leftHand: {
       palmPos: [0.24, 0.58, 0.08],
       elbowPole: [0.42, 0.78, -0.22],
@@ -136,10 +134,9 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
       grip: 0.25,
     },
     rightHand: {
-      palmPos: [lr(-0.32, -0.25, t), lr(1.12, 1.56, t), lr(0.1, 0.03, t)],
-      elbowPole: [lr(-0.42, -0.34, t), lr(0.78, 1.18, t), lr(0.26, 0.14, t)],
+      palmPos: [lr(-0.35, -0.26, t), lr(1.26, 1.56, t), lr(0.08, 0.02, t)],
+      elbowPole: [lr(-0.54, -0.42, t), lr(0.84, 1.18, t), lr(0.28, 0.22, t)],
       palmNormal: [0, 0, 1],
-      fingerDir: [0, 1, 0.15],
       grip: 1,
     },
     leftLeg: {
@@ -158,25 +155,23 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
   }),
 
   short_barbell_ohp: (t) => {
-    const barY = lr(1.48, 1.94, t);
-    const barZ = lr(0.16, 0.03, t);
+    const barY = lr(1.62, 1.94, t);
+    const barZ = lr(0.11, 0.02, t);
     return {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
       spineBend: [lr(0.02, -0.03, t), 0, 0],
-      clavicleLift: lr(0.02, 0.12, t),
+      clavicleLift: lr(0, 0.06, t),
       leftHand: {
-        palmPos: [0.3, barY, barZ],
-        elbowPole: [lr(0.44, 0.38, t), lr(1.18, 1.56, t), lr(0.38, 0.16, t)],
+        palmPos: [0.32, barY, barZ],
+        elbowPole: [lr(0.5, 0.42, t), lr(1.22, 1.56, t), lr(0.34, 0.24, t)],
         palmNormal: [0, 0, 1],
-        fingerDir: [0, 1, 0.15],
         grip: 1,
       },
       rightHand: {
-        palmPos: [-0.3, barY, barZ],
-        elbowPole: [lr(-0.44, -0.38, t), lr(1.18, 1.56, t), lr(0.38, 0.16, t)],
+        palmPos: [-0.32, barY, barZ],
+        elbowPole: [lr(-0.5, -0.42, t), lr(1.22, 1.56, t), lr(0.34, 0.24, t)],
         palmNormal: [0, 0, 1],
-        fingerDir: [0, 1, 0.15],
         grip: 1,
       },
       leftLeg: STAND_L_LEG,
@@ -187,9 +182,9 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
 
   arnold_press: (t) => {
     const arc = Math.sin(t * Math.PI);
-    const lx = lr(0.21, 0.27, t) + arc * 0.13;
-    const ly = lr(1.38, 1.92, t);
-    const lz = lr(0.28, 0.04, t) + arc * 0.03;
+    const lx = lr(0.24, 0.27, t) + arc * 0.13;
+    const ly = lr(1.52, 1.93, t);
+    const lz = lr(0.24, 0.03, t) + arc * 0.03;
     // Anatomical Arnold rotation: palms start facing face (-Z), sweep INWARD (-X for left, +X for right), finish forward (+Z)
     const ang = lr(Math.PI, 0, t);
     const pNormL: Vec3 = [-Math.sin(ang), 0, Math.cos(ang)];
@@ -198,19 +193,17 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
       spineBend: [lr(0.02, -0.02, t), 0, 0],
-      clavicleLift: lr(0, 0.12, t),
+      clavicleLift: lr(0, 0.06, t),
       leftHand: {
         palmPos: [lx, ly, lz],
-        elbowPole: [lr(0.23, 0.36, t) + arc * 0.2, lr(1.13, 1.56, t), lr(0.32, 0.12, t)],
+        elbowPole: [lr(0.28, 0.42, t) + arc * 0.2, lr(1.18, 1.56, t), lr(0.34, 0.22, t)],
         palmNormal: pNormL,
-        fingerDir: [0, 1, 0.1],
         grip: 1,
       },
       rightHand: {
         palmPos: [-lx, ly, lz],
-        elbowPole: [lr(-0.23, -0.36, t) - arc * 0.2, lr(1.13, 1.56, t), lr(0.32, 0.12, t)],
+        elbowPole: [lr(-0.28, -0.42, t) - arc * 0.2, lr(1.18, 1.56, t), lr(0.34, 0.22, t)],
         palmNormal: pNormR,
-        fingerDir: [0, 1, 0.1],
         grip: 1,
       },
       leftLeg: STAND_L_LEG,
@@ -382,17 +375,17 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
       spineBend: [0, 0, 0],
-      clavicleLift: 0.1,
+      clavicleLift: 0.06,
       leftHand: {
         palmPos: [0.068, handY, handZ],
-        elbowPole: [0.19, 1.72, 0.28],
+        elbowPole: [0.28, 1.8, 0.02],
         palmNormal: [-0.8, 0.6, 0],
         fingerDir: [0, 0.36, -0.93],
         grip: 0.72,
       },
       rightHand: {
         palmPos: [-0.068, handY, handZ],
-        elbowPole: [-0.19, 1.72, 0.28],
+        elbowPole: [-0.28, 1.8, 0.02],
         palmNormal: [0.8, 0.6, 0],
         fingerDir: [0, 0.36, -0.93],
         grip: 0.72,

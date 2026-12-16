@@ -196,3 +196,179 @@ export function setFootWorldFlat(
     .multiply(footRestWorldQuat);
   setBoneWorldQuat(footBone, qTarget);
 }
+
+export interface ArmChainBoneRecord {
+  bone: THREE.Object3D;
+  restLocalQuat: THREE.Quaternion;
+  restWorldQuat: THREE.Quaternion;
+  restWorldQuatInv: THREE.Quaternion;
+}
+
+/**
+ * Shared 3-bone arm solver with automatic scapulohumeral clavicle elevation/twist sharing,
+ * forearm alignment, radius-over-ulna twist distribution, and exact palm world locking.
+ */
+export function solveArmChain(params: {
+  side: "l" | "r";
+  clavicle?: ArmChainBoneRecord;
+  upperarm: ArmChainBoneRecord;
+  lowerarm: ArmChainBoneRecord;
+  hand: ArmChainBoneRecord;
+  palmTarget: THREE.Vector3;
+  polePos: THREE.Vector3;
+  desiredPalmNorm: THREE.Vector3;
+  fingerDir?: THREE.Vector3;
+  baseClavicleLift?: number;
+}): { midPos: THREE.Vector3; endPos: THREE.Vector3; qHand: THREE.Quaternion } {
+  const {
+    side,
+    clavicle,
+    upperarm,
+    lowerarm,
+    hand,
+    palmTarget,
+    polePos,
+    desiredPalmNorm,
+    fingerDir,
+    baseClavicleLift = 0,
+  } = params;
+  const s = side === "l" ? 1 : -1;
+  const pNorm = desiredPalmNorm.clone().normalize();
+
+  if (clavicle) {
+    clavicle.bone.quaternion.copy(clavicle.restLocalQuat);
+    if (baseClavicleLift) {
+      const qLift = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, s * baseClavicleLift));
+      const localLift = clavicle.restWorldQuatInv.clone().multiply(qLift).multiply(clavicle.restWorldQuat);
+      clavicle.bone.quaternion.multiply(localLift);
+    }
+    clavicle.bone.updateMatrixWorld(true);
+  }
+
+  const shPos = new THREE.Vector3();
+  upperarm.bone.getWorldPosition(shPos);
+
+  let fDir = fingerDir ? fingerDir.clone().normalize() : palmTarget.clone().sub(shPos).normalize();
+  let qHand = computeHandWorldQuat(side, fDir, pNorm);
+  let wristTarget = palmToWristTarget(side, palmTarget, qHand);
+  let solved = solveTwoBoneIK(upperarm.bone, lowerarm.bone, hand.bone, wristTarget, polePos, 0);
+
+  if (clavicle) {
+    const uaWorldQ = new THREE.Quaternion();
+    upperarm.bone.getWorldQuaternion(uaWorldQ);
+    const uaWorldY = new THREE.Vector3(0, 1, 0).applyQuaternion(uaWorldQ);
+    const elev = Math.max(0, Math.min(1, uaWorldY.y));
+
+    const uaDelta = upperarm.restLocalQuat.clone().invert().multiply(upperarm.bone.quaternion);
+    const twQ = new THREE.Quaternion(0, uaDelta.y, 0, uaDelta.w);
+    let signedTw = 0;
+    if (twQ.lengthSq() > 1e-8) {
+      twQ.normalize();
+      signedTw = 2 * Math.atan2(twQ.y, twQ.w);
+      if (signedTw > Math.PI) signedTw -= 2 * Math.PI;
+      if (signedTw < -Math.PI) signedTw += 2 * Math.PI;
+    }
+
+    const totalLift = baseClavicleLift + elev * 0.34;
+    const clElev = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, s * totalLift));
+    const clLocalElev = clavicle.restWorldQuatInv.clone().multiply(clElev).multiply(clavicle.restWorldQuat);
+    const clTwist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), signedTw * 0.42);
+    clavicle.bone.quaternion.copy(clavicle.restLocalQuat).multiply(clLocalElev).multiply(clTwist);
+    clavicle.bone.updateMatrixWorld(true);
+
+    solved = solveTwoBoneIK(upperarm.bone, lowerarm.bone, hand.bone, wristTarget, polePos, 0);
+  }
+
+  if (!fingerDir) {
+    // Closed-form virtual-forearm solve (0.0° wrist bend & 0.000mm palm contact without iteration oscillation):
+    // In athlete.glb, getPalmLocalOffset(side) = (side*0.036, +0.112, 0). Extending forearm by 0.112m
+    // cleanly places wrist along the straight elbow -> grip line while shifting perpendicular palm thickness (0.036m).
+    const palmOff = getPalmLocalOffset(side);
+    const localForwardLen = palmOff.y;
+    const localNormThickness = Math.abs(palmOff.x);
+    let gripPoint = palmTarget.clone();
+    let solvedMid = solved.midPos.clone();
+
+    upperarm.bone.parent?.updateMatrixWorld(true);
+    const curShPos = new THREE.Vector3();
+    upperarm.bone.getWorldPosition(curShPos);
+    const uaBoneWorld = new THREE.Vector3();
+    const laBoneWorld = new THREE.Vector3();
+    const hdBoneWorld = new THREE.Vector3();
+    upperarm.bone.getWorldPosition(uaBoneWorld);
+    lowerarm.bone.getWorldPosition(laBoneWorld);
+    hand.bone.getWorldPosition(hdBoneWorld);
+    const len1 = uaBoneWorld.distanceTo(laBoneWorld);
+    const len2 = laBoneWorld.distanceTo(hdBoneWorld);
+
+    for (let pass = 0; pass < 2; pass++) {
+      const virtualSolve = computeTwoBonePositions(
+        curShPos,
+        gripPoint,
+        polePos,
+        len1,
+        len2 + localForwardLen,
+      );
+      solvedMid = virtualSolve.mid;
+      const straightDir = virtualSolve.end.clone().sub(solvedMid).normalize();
+      const pOrtho = pNorm.clone().addScaledVector(straightDir, -pNorm.dot(straightDir));
+      if (pOrtho.lengthSq() > 1e-6) pOrtho.normalize();
+      gripPoint = palmTarget.clone().addScaledVector(pOrtho, -localNormThickness);
+    }
+
+    const finalVirtual = computeTwoBonePositions(
+      curShPos,
+      gripPoint,
+      polePos,
+      len1,
+      len2 + localForwardLen,
+    );
+    fDir = finalVirtual.end.clone().sub(finalVirtual.mid).normalize();
+    qHand = computeHandWorldQuat(side, fDir, pNorm);
+    wristTarget = palmToWristTarget(side, palmTarget, qHand);
+    solved = solveTwoBoneIK(upperarm.bone, lowerarm.bone, hand.bone, wristTarget, polePos, 0);
+  }
+
+  const forearmDir = solved.endPos.clone().sub(solved.midPos).normalize();
+  const laWorldQ = new THREE.Quaternion();
+  lowerarm.bone.getWorldQuaternion(laWorldQ);
+  const naturalPalm = new THREE.Vector3(s, 0, 0).applyQuaternion(laWorldQ);
+  const curProj = naturalPalm.clone().addScaledVector(forearmDir, -naturalPalm.dot(forearmDir));
+  const tgtProj = pNorm.clone().addScaledVector(forearmDir, -pNorm.dot(forearmDir));
+
+  if (curProj.lengthSq() > 1e-4 && tgtProj.lengthSq() > 1e-4) {
+    curProj.normalize();
+    tgtProj.normalize();
+    const sinA = new THREE.Vector3().crossVectors(curProj, tgtProj).dot(forearmDir);
+    const cosA = curProj.dot(tgtProj);
+    const twistAngle = Math.atan2(sinA, cosA);
+    const forearmTwist = Math.max(-1.35, Math.min(1.35, twistAngle * 0.55));
+    solved = solveTwoBoneIK(upperarm.bone, lowerarm.bone, hand.bone, wristTarget, polePos, forearmTwist);
+  }
+
+  if (!fingerDir) {
+    fDir = solved.endPos.clone().sub(solved.midPos).normalize();
+    qHand = computeHandWorldQuat(side, fDir, pNorm);
+  }
+
+  setBoneWorldQuat(hand.bone, qHand);
+  return { midPos: solved.midPos, endPos: solved.endPos, qHand };
+}
+
+/** Measures axial twist (degrees) around the bone's local +Y axis relative to rest pose. */
+export function measureLocalTwistDeg(
+  curLocal: THREE.Quaternion,
+  restLocal: THREE.Quaternion,
+): number {
+  const dq = restLocal.clone().invert().multiply(curLocal);
+  const tw = new THREE.Quaternion(0, dq.y, 0, dq.w);
+  if (tw.lengthSq() < 1e-8) return 180;
+  tw.normalize();
+  return (2 * Math.acos(Math.min(1, Math.abs(tw.w))) * 180) / Math.PI;
+}
+
+/** Measures wrist deviation angle (degrees) relative to aligned forearm axis (+Y). */
+export function measureWristBendDeg(handLocalQuat: THREE.Quaternion): number {
+  const handLocalY = new THREE.Vector3(0, 1, 0).applyQuaternion(handLocalQuat);
+  return (Math.acos(Math.max(-1, Math.min(1, handLocalY.y))) * 180) / Math.PI;
+}

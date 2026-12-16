@@ -19,7 +19,7 @@ import {
   computeWeeklyMuscleVolume,
 } from "@/lib/engine/progression";
 import { formatWeightId } from "@/lib/engine/plates";
-import { localIso, nextSundayInfo, offsetLocalIso } from "@/lib/date";
+import { localIso, offsetLocalIso } from "@/lib/date";
 import {
   DotMatrixBar,
   MonochromeChart,
@@ -57,6 +57,8 @@ export function ProgressScreen({
 }: ProgressScreenProps) {
   const [subTab, setSubTab] = useState<"summary" | "measure" | "photos">("summary");
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+  const [showAllSessions, setShowAllSessions] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
   const sortedM = useMemo(
     () => [...measurements].sort((a, b) => a.date.localeCompare(b.date)),
     [measurements],
@@ -187,7 +189,6 @@ export function ProgressScreen({
     return { streak, last7Count, gap };
   }, [sessions, latestM, settings.profile.targetWaistCm]);
 
-  const upcomingSunday = useMemo(() => nextSundayInfo(), []);
   const reminderOn = Boolean(settings.weeklyMeasureReminder);
 
   const toggleMeasureReminder = async () => {
@@ -244,245 +245,277 @@ export function ProgressScreen({
       </div>
 
       {subTab === "summary" && (
-        <div className="space-y-1">
-          {/* V-Taper Milestone & Streak Strip */}
-          <div className="hairline-b grid grid-cols-3 gap-3 pb-4 pt-1">
+        <div className="space-y-6">
+          {/* 1. Top V-Taper Milestone & Streak Strip */}
+          <div className="hairline-b grid grid-cols-3 gap-3 pb-5 pt-1">
             <div>
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
                 {milestones.streak} <span className="font-ui text-xs text-white/55">hr</span>
               </div>
-              <div className="mt-1 text-xs text-white/55">Streak aktif</div>
+              <div className="mt-1.5 text-xs text-white/55">Streak aktif</div>
             </div>
             <div>
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
                 {milestones.last7Count}/7
               </div>
-              <div className="mt-1 text-xs text-white/55">7 hari terakhir</div>
+              <div className="mt-1.5 text-xs text-white/55">7 hari terakhir</div>
             </div>
             <div className="text-right">
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
                 {milestones.gap !== null ? `−${String(milestones.gap).replace(".", ",")}` : "—"}
                 <span className="font-ui text-xs text-white/55"> cm</span>
               </div>
-              <div className="mt-1 text-xs text-white/55">Ke target 85</div>
+              <div className="mt-1.5 text-xs text-white/55">Ke target 85</div>
             </div>
           </div>
 
           {plateau.plateaued && plateau.message && (
-            <div className="pt-2 text-xs text-white/80">{plateau.message}</div>
+            <div className="text-xs leading-relaxed text-white/75">{plateau.message}</div>
           )}
 
-          <MonochromeChart
-            title="Lingkar Pinggang"
-            subtitle="Target ±85 cm"
-            unit="cm"
-            points={sortedM.map((m) => ({ date: m.date, value: m.waistCm }))}
-            targetValue={85}
-            targetLabel="Target 85"
-          />
+          {/* 2. Body Measurements & Target */}
+          <div>
+            <MonochromeChart
+              title="Lingkar Pinggang"
+              subtitle="Target ±85 cm"
+              unit="cm"
+              points={sortedM.map((m) => ({ date: m.date, value: m.waistCm }))}
+              targetValue={85}
+              targetLabel="Target 85"
+            />
 
-          {/* When < 2 measurements: compact baseline + Sunday reminder card instead of 3 empty charts! */}
-          {sortedM.length < 2 ? (
-            <div className="hairline-b py-4 space-y-3.5">
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <div className="text-xs text-white/55">Lebar Bahu</div>
-                  <div className="font-serif-hero tabular-nums text-2xl text-white">
-                    {latestM?.shoulderWidthCm
-                      ? `${String(latestM.shoulderWidthCm).replace(".", ",")} cm`
-                      : "—"}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-white/55">Lengan ({settings.protocol.armState ?? "rileks"})</div>
-                  <div className="font-serif-hero tabular-nums text-2xl text-white">
-                    {latestM?.armCm ? `${String(latestM.armCm).replace(".", ",")} cm` : "—"}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-white/55">Berat</div>
-                  <div className="font-serif-hero tabular-nums text-2xl text-white">
-                    {latestM?.weightKg ? `${String(latestM.weightKg).replace(".", ",")} kg` : "—"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="surface-ghost rounded-2xl p-3.5 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-white">
-                      Ukur ulang · {upcomingSunday.label}
-                    </div>
-                    <div className="mt-0.5 text-white/55">
-                      Kurva bahu, lengan & berat aktif setelah catatan ke-2.
+            {sortedM.length < 2 ? (
+              <div className="hairline-b py-5 space-y-4">
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <div className="text-xs text-white/55">Lebar Bahu</div>
+                    <div className="mt-1 font-serif-hero tabular-nums text-2xl text-white">
+                      {latestM?.shoulderWidthCm
+                        ? `${String(latestM.shoulderWidthCm).replace(".", ",")} cm`
+                        : "—"}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={reminderOn}
-                    aria-label="Aktifkan pengingat ukur Minggu 07:00"
-                    onClick={() => void toggleMeasureReminder()}
-                    className={`hit-44 relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                      reminderOn ? "bg-white" : "bg-white/15"
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform ${
-                        reminderOn ? "translate-x-5 bg-black" : "translate-x-0 bg-white/80"
-                      }`}
-                    />
-                  </button>
+                  <div>
+                    <div className="text-xs text-white/55">Lengan ({settings.protocol.armState ?? "rileks"})</div>
+                    <div className="mt-1 font-serif-hero tabular-nums text-2xl text-white">
+                      {latestM?.armCm ? `${String(latestM.armCm).replace(".", ",")} cm` : "—"}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-white/55">Berat</div>
+                    <div className="mt-1 font-serif-hero tabular-nums text-2xl text-white">
+                      {latestM?.weightKg ? `${String(latestM.weightKg).replace(".", ",")} kg` : "—"}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-white/55">
-                    <Bell size={13} />
-                    <span>Pengingat Minggu 07:00 {reminderOn ? "aktif" : "nonaktif"}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSubTab("measure")}
-                    className="hit-44 font-semibold text-white underline"
-                  >
-                    Catat sekarang
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <MonochromeChart
-                title="Lebar Bahu"
-                subtitle="Tren tersendiri · tanpa rasio pinggang"
-                unit="cm"
-                points={sortedM
-                  .filter((m) => m.shoulderWidthCm)
-                  .map((m) => ({ date: m.date, value: m.shoulderWidthCm! }))}
-              />
 
-              <MonochromeChart
-                title="Lingkar Lengan"
-                subtitle={`${settings.protocol.armState ?? "rileks"} · ${settings.protocol.armSide ?? "kanan"}`}
-                unit="cm"
-                points={sortedM.filter((m) => m.armCm).map((m) => ({ date: m.date, value: m.armCm! }))}
-              />
-
-              {sortedM.some((m) => m.chestCm) && (
-                <MonochromeChart
-                  title="Lingkar Dada"
-                  unit="cm"
-                  points={sortedM.filter((m) => m.chestCm).map((m) => ({ date: m.date, value: m.chestCm! }))}
-                />
-              )}
-
-              <MonochromeChart
-                title="Berat Badan"
-                subtitle="Garis putus = rata-rata 7 hari"
-                unit="kg"
-                points={weightTrend}
-              />
-            </>
-          )}
-
-          {/* Dot-matrix weekly muscle volume (Ref #2 aesthetic) */}
-          <div className="hairline-b py-4 space-y-1">
-            <div className="pb-2 text-sm font-medium text-white">Set Mingguan</div>
-            <DotMatrixBar label="Bahu Samping" value={weeklyVol.deltoid_lat} max={14} />
-            <DotMatrixBar label="Lat / Punggung" value={weeklyVol.lats} max={12} />
-            <DotMatrixBar label="Bisep" value={weeklyVol.biceps} max={12} />
-            <DotMatrixBar label="Trisep" value={weeklyVol.triceps} max={10} />
-            <DotMatrixBar label="Bahu Belakang" value={weeklyVol.deltoid_post} max={8} />
-            <DotMatrixBar label="Kaki Ringan" value={weeklyVol.quads} max={6} />
-          </div>
-
-          {topE1rms.length > 0 && (
-            <div className="hairline-b py-4 space-y-2.5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm font-semibold text-white">Rekor Plat (PR)</span>
-                <span className="text-xs text-white/55">Beban plat · e1RM</span>
-              </div>
-              {topE1rms.map((row) => (
-                <div key={row.name} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate text-white/85">{row.name}</span>
-                  <span className="shrink-0 tabular-nums text-white">
-                    {formatWeightId(row.plateKg)}×{row.reps}{" "}
-                    <span className="text-white/55">({formatWeightId(row.e1rm)})</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <MonochromeHeatmap
-            sessionDates={sessions.map((s) => s.date)}
-            setCountsByDate={setCountsByDate}
-          />
-
-          {/* Interactive Session History (backfill, inspect, delete) */}
-          <div className="pt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold text-white">Riwayat Sesi</span>
-              <span className="text-xs tabular-nums text-white/55">
-                {sessions.length} sesi tercatat
-              </span>
-            </div>
-            {[...sessions]
-              .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt))
-              .slice(0, 14)
-              .map((sess) => {
-                const logsForSess = setLogs.filter((l) => l.sessionId === sess.id);
-                const open = expandedSessionId === sess.id;
-                return (
-                  <div key={sess.id} className="hairline-b py-2 last:border-0">
+                {/* Clean 1-line inline reminder row */}
+                <div className="flex items-center justify-between gap-3 pt-1 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 text-white/65">
+                    <Bell size={13} className="shrink-0 text-white/55" />
+                    <span className="truncate">Pengingat Minggu 07:00</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setExpandedSessionId(open ? null : sess.id)}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
+                      onClick={() => setSubTab("measure")}
+                      className="hit-44 text-xs font-medium text-white/75 underline"
                     >
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold text-white">
-                          {sess.dayTitle}
-                        </div>
-                        <div className="mt-0.5 text-xs tabular-nums text-white/55">
-                          {sess.date} · {logsForSess.length > 0 ? `${logsForSess.length} set` : "Pemulihan"}
-                        </div>
-                      </div>
-                      <ChevronDown
-                        size={15}
-                        className={`shrink-0 text-white/50 transition-transform ${open ? "rotate-180" : ""}`}
+                      Catat
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={reminderOn}
+                      aria-label="Aktifkan pengingat ukur Minggu 07:00"
+                      onClick={() => void toggleMeasureReminder()}
+                      className={`hit-44 relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                        reminderOn ? "bg-white" : "bg-white/15"
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform ${
+                          reminderOn ? "translate-x-5 bg-black" : "translate-x-0 bg-white/80"
+                        }`}
                       />
                     </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <MonochromeChart
+                  title="Lebar Bahu"
+                  subtitle="Tren tersendiri · tanpa rasio pinggang"
+                  unit="cm"
+                  points={sortedM
+                    .filter((m) => m.shoulderWidthCm)
+                    .map((m) => ({ date: m.date, value: m.shoulderWidthCm! }))}
+                />
 
-                    {open && (
-                      <div className="mt-2 space-y-1.5 pl-1 text-xs">
-                        {logsForSess.map((l) => (
-                          <div key={l.id} className="flex items-center justify-between gap-2 text-white/75">
-                            <span className="truncate">
-                              {EXERCISES_BY_ID[l.exerciseId]?.name ?? l.exerciseId} · Set {l.setNumber}
-                            </span>
-                            <span className="shrink-0 tabular-nums text-white/90">
-                              {l.equipmentMode === "bodyweight" ? "BW" : formatWeightId(l.totalKg)} × {l.reps}
-                            </span>
-                          </div>
-                        ))}
-                        {sess.notes && (
-                          <div className="text-xs text-white/55">{sess.notes}</div>
-                        )}
-                        <div className="pt-1">
+                <MonochromeChart
+                  title="Lingkar Lengan"
+                  subtitle={`${settings.protocol.armState ?? "rileks"} · ${settings.protocol.armSide ?? "kanan"}`}
+                  unit="cm"
+                  points={sortedM.filter((m) => m.armCm).map((m) => ({ date: m.date, value: m.armCm! }))}
+                />
+
+                {sortedM.some((m) => m.chestCm) && (
+                  <MonochromeChart
+                    title="Lingkar Dada"
+                    unit="cm"
+                    points={sortedM.filter((m) => m.chestCm).map((m) => ({ date: m.date, value: m.chestCm! }))}
+                  />
+                )}
+
+                <MonochromeChart
+                  title="Berat Badan"
+                  subtitle="Garis putus = rata-rata 7 hari"
+                  unit="kg"
+                  points={weightTrend}
+                />
+              </>
+            )}
+          </div>
+
+          {/* 3. Monthly Calendar Heatmap + 3 Most Recent Sessions */}
+          <div className="space-y-5">
+            <MonochromeHeatmap
+              sessionDates={sessions.map((s) => s.date)}
+              setCountsByDate={setCountsByDate}
+            />
+
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-semibold text-white">Sesi Terakhir</span>
+                <span className="text-xs tabular-nums text-white/55">
+                  {sessions.length} tercatat
+                </span>
+              </div>
+              {(() => {
+                const sortedSessions = [...sessions].sort(
+                  (a, b) => b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt),
+                );
+                const visibleSessions = sortedSessions.slice(0, showAllSessions ? 14 : 3);
+                return (
+                  <>
+                    {visibleSessions.map((sess) => {
+                      const logsForSess = setLogs.filter((l) => l.sessionId === sess.id);
+                      const open = expandedSessionId === sess.id;
+                      return (
+                        <div key={sess.id} className="hairline-b py-2 last:border-0">
                           <button
                             type="button"
-                            onClick={() => void onDeleteSession(sess.id)}
-                            className="hit-44 inline-flex items-center gap-1.5 py-1 text-xs text-white/60 hover:text-white"
+                            onClick={() => setExpandedSessionId(open ? null : sess.id)}
+                            className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
                           >
-                            <Trash2 size={13} />
-                            <span>Hapus sesi ini</span>
+                            <div className="min-w-0">
+                              <div className="truncate text-[13px] font-semibold text-white">
+                                {sess.dayTitle}
+                              </div>
+                              <div className="mt-0.5 text-xs tabular-nums text-white/55">
+                                {sess.date} · {logsForSess.length > 0 ? `${logsForSess.length} set` : "Pemulihan"}
+                              </div>
+                            </div>
+                            <ChevronDown
+                              size={15}
+                              className={`shrink-0 text-white/50 transition-transform ${open ? "rotate-180" : ""}`}
+                            />
                           </button>
+
+                          {open && (
+                            <div className="mt-2 space-y-1.5 pl-1 text-xs">
+                              {logsForSess.map((l) => (
+                                <div key={l.id} className="flex items-center justify-between gap-2 text-white/75">
+                                  <span className="truncate">
+                                    {EXERCISES_BY_ID[l.exerciseId]?.name ?? l.exerciseId} · Set {l.setNumber}
+                                  </span>
+                                  <span className="shrink-0 tabular-nums text-white/90">
+                                    {l.equipmentMode === "bodyweight" ? "BW" : formatWeightId(l.totalKg)} × {l.reps}
+                                  </span>
+                                </div>
+                              ))}
+                              {sess.notes && (
+                                <div className="text-xs text-white/55">{sess.notes}</div>
+                              )}
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void onDeleteSession(sess.id)}
+                                  className="hit-44 inline-flex items-center gap-1.5 py-1 text-xs text-white/60 hover:text-white"
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Hapus sesi ini</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      </div>
+                      );
+                    })}
+                    {sortedSessions.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSessions((v) => !v)}
+                        className="hit-44 mt-1 flex w-full items-center justify-center py-2 text-xs font-medium text-white/60 hover:text-white"
+                      >
+                        {showAllSessions
+                          ? "Tampilkan ringkas"
+                          : `Lihat semua riwayat (${sortedSessions.length})`}
+                      </button>
                     )}
-                  </div>
+                  </>
                 );
-              })}
+              })()}
+            </div>
+          </div>
+
+          {/* 4. Collapsible Secondary Analytics (Weekly Volume + Plate PRs) */}
+          <div className="border-t border-white/[0.08] pt-2">
+            <button
+              type="button"
+              aria-expanded={showAnalytics}
+              onClick={() => setShowAnalytics((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between py-2 text-left text-[13px] font-medium text-white/75 hover:text-white"
+            >
+              <span>Detail volume otot &amp; rekor (PR)</span>
+              <ChevronDown
+                size={15}
+                className={`text-white/50 transition-transform ${showAnalytics ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {showAnalytics && (
+              <div className="space-y-5 pt-2 pb-2">
+                <div className="space-y-1">
+                  <div className="pb-1.5 text-xs font-semibold text-white/65">Set Mingguan</div>
+                  <DotMatrixBar label="Bahu Samping" value={weeklyVol.deltoid_lat} max={14} />
+                  <DotMatrixBar label="Lat / Punggung" value={weeklyVol.lats} max={12} />
+                  <DotMatrixBar label="Bisep" value={weeklyVol.biceps} max={12} />
+                  <DotMatrixBar label="Trisep" value={weeklyVol.triceps} max={10} />
+                  <DotMatrixBar label="Bahu Belakang" value={weeklyVol.deltoid_post} max={8} />
+                  <DotMatrixBar label="Kaki Ringan" value={weeklyVol.quads} max={6} />
+                </div>
+
+                {topE1rms.length > 0 && (
+                  <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-semibold text-white/65">Rekor Plat (PR)</span>
+                      <span className="text-xs text-white/50">Beban plat · e1RM</span>
+                    </div>
+                    {topE1rms.map((row) => (
+                      <div key={row.name} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate text-white/85">{row.name}</span>
+                        <span className="shrink-0 tabular-nums text-white">
+                          {formatWeightId(row.plateKg)}×{row.reps}{" "}
+                          <span className="text-white/55">({formatWeightId(row.e1rm)})</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

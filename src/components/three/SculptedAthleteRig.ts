@@ -4,11 +4,9 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { MuscleGroup } from "@/types/domain";
 import type { RigPropType } from "./AnatomyRig";
 import {
-  computeHandWorldQuat,
   getPalmLocalOffset,
-  palmToWristTarget,
-  setBoneWorldQuat,
   setFootWorldFlat,
+  solveArmChain,
   solveTwoBoneIK,
 } from "./ikSolver";
 import type { IKHandSpec, IKLegSpec } from "./ikExercisesA";
@@ -221,58 +219,25 @@ export class SculptedAthleteRig {
     return rec.bone.localToWorld(getPalmLocalOffset(side));
   }
 
-  private solveArmIK(side: "l" | "r", spec: IKHandSpec): void {
-    const ua = this.bones.get(`upperarm_${side}`)?.bone;
-    const la = this.bones.get(`lowerarm_${side}`)?.bone;
-    const hand = this.bones.get(`hand_${side}`)?.bone;
+  private solveArmIK(side: "l" | "r", spec: IKHandSpec, baseClavicleLift = 0): void {
+    const cl = this.bones.get(`clavicle_${side}`);
+    const ua = this.bones.get(`upperarm_${side}`);
+    const la = this.bones.get(`lowerarm_${side}`);
+    const hand = this.bones.get(`hand_${side}`);
     if (!ua || !la || !hand) return;
 
-    const palmTarget = new THREE.Vector3(...spec.palmPos);
-    const polePos = new THREE.Vector3(...spec.elbowPole);
-    const desiredPalmNorm = new THREE.Vector3(...spec.palmNormal).normalize();
-
-    const shPos = new THREE.Vector3();
-    ua.getWorldPosition(shPos);
-
-    // Determine finger direction: explicit (push-up flat / bar grip / OHP) OR naturally aligned along solved forearm
-    let fingerDir = spec.fingerDir
-      ? new THREE.Vector3(...spec.fingerDir).normalize()
-      : palmTarget.clone().sub(shPos).normalize();
-
-    let qHand = computeHandWorldQuat(side, fingerDir, desiredPalmNorm);
-    let wristTarget = palmToWristTarget(side, palmTarget, qHand);
-    let solved = solveTwoBoneIK(ua, la, hand, wristTarget, polePos, 0);
-
-    // Pass 2: align wrist naturally with actual forearm axis when fingerDir is not fixed, and compute natural forearm twist
-    const forearmDir = solved.endPos.clone().sub(solved.midPos).normalize();
-    if (!spec.fingerDir) {
-      fingerDir = forearmDir;
-      qHand = computeHandWorldQuat(side, fingerDir, desiredPalmNorm);
-      wristTarget = palmToWristTarget(side, palmTarget, qHand);
-      solved = solveTwoBoneIK(ua, la, hand, wristTarget, polePos, 0);
-    }
-
-    // Measure angular difference between lowerarm's natural palm axis & desired palm normal -> distribute 48% radius-ulna twist onto lowerarm
-    const laWorldQ = new THREE.Quaternion();
-    la.getWorldQuaternion(laWorldQ);
-    const naturalPalm = new THREE.Vector3(side === "l" ? 1 : -1, 0, 0).applyQuaternion(laWorldQ);
-    const curProj = naturalPalm.clone().addScaledVector(forearmDir, -naturalPalm.dot(forearmDir));
-    const tgtProj = desiredPalmNorm
-      .clone()
-      .addScaledVector(forearmDir, -desiredPalmNorm.dot(forearmDir));
-    if (curProj.lengthSq() > 1e-4 && tgtProj.lengthSq() > 1e-4) {
-      curProj.normalize();
-      tgtProj.normalize();
-      const sinA = new THREE.Vector3().crossVectors(curProj, tgtProj).dot(forearmDir);
-      const cosA = curProj.dot(tgtProj);
-      const twistAngle = Math.atan2(sinA, cosA);
-      // Clamp natural anatomical radius-ulna pronation/supination twist
-      const forearmTwist = Math.max(-1.45, Math.min(1.45, twistAngle * 0.5));
-      solveTwoBoneIK(ua, la, hand, wristTarget, polePos, forearmTwist);
-    }
-
-    // Lock hand to exact world palm orientation -> guarantees 0.000mm palm contact on props/floor/bar!
-    setBoneWorldQuat(hand, qHand);
+    solveArmChain({
+      side,
+      clavicle: cl,
+      upperarm: ua,
+      lowerarm: la,
+      hand,
+      palmTarget: new THREE.Vector3(...spec.palmPos),
+      polePos: new THREE.Vector3(...spec.elbowPole),
+      desiredPalmNorm: new THREE.Vector3(...spec.palmNormal),
+      fingerDir: spec.fingerDir ? new THREE.Vector3(...spec.fingerDir) : undefined,
+      baseClavicleLift,
+    });
     this.applyHandGrip(side, spec.grip);
   }
 
@@ -344,16 +309,6 @@ export class SculptedAthleteRig {
         new THREE.Quaternion().setFromEuler(new THREE.Euler(spec.headPitch * 0.5, 0, 0)),
       );
     }
-    if (spec.clavicleLift) {
-      this.setWorldDelta(
-        "clavicle_l",
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, spec.clavicleLift)),
-      );
-      this.setWorldDelta(
-        "clavicle_r",
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -spec.clavicleLift)),
-      );
-    }
 
     this.root.updateMatrixWorld(true);
 
@@ -361,9 +316,9 @@ export class SculptedAthleteRig {
     this.solveLegIK("l", spec.leftLeg);
     this.solveLegIK("r", spec.rightLeg);
 
-    // 4. Solve both arms with analytical 2-bone IK + exact world palm lock + natural forearm twist
-    this.solveArmIK("l", spec.leftHand);
-    this.solveArmIK("r", spec.rightHand);
+    // 4. Solve both arms with scapulohumeral clavicle follow, 2-bone IK, forearm twist & palm lock
+    this.solveArmIK("l", spec.leftHand, spec.clavicleLift ?? 0);
+    this.solveArmIK("r", spec.rightHand, spec.clavicleLift ?? 0);
 
     // 5. Update and position props cleanly in exact palm grip space
     const effectiveProp = propOverride ?? spec.prop.type;
