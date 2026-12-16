@@ -114,7 +114,10 @@ describe("4-Limb IK Exercise Catalog Biomechanical Audit", () => {
         }
         root.updateMatrixWorld(true);
 
-        // Legs
+        // Legs + Anti-Thigh-Twist Guard (prevents 180-deg hip candy-wrapper shrinkage!)
+        const pelvisX = new THREE.Vector3(1, 0, 0).applyQuaternion(
+          bones.get("pelvis")!.bone.getWorldQuaternion(new THREE.Quaternion()),
+        );
         for (const side of ["l", "r"] as const) {
           const ls = side === "l" ? spec.leftLeg : spec.rightLeg;
           const th = bones.get(`thigh_${side}`)!.bone;
@@ -122,6 +125,13 @@ describe("4-Limb IK Exercise Catalog Biomechanical Audit", () => {
           const ft = bones.get(`foot_${side}`)!;
           solveTwoBoneIK(th, ca, ft.bone, new THREE.Vector3(...ls.anklePos), new THREE.Vector3(...ls.kneePole), 0);
           setFootWorldFlat(ft.bone, ft.restWorldQuat, ls.footYaw ?? 0, ls.footPitch ?? 0);
+          const thighX = new THREE.Vector3(1, 0, 0).applyQuaternion(
+            th.getWorldQuaternion(new THREE.Quaternion()),
+          );
+          const hipAlignment = pelvisX.dot(thighX);
+          if (hipAlignment < 0.35) {
+            failures.push(`${presetId} t=${t} thigh_${side} TWISTED_HIP dot=${hipAlignment.toFixed(2)}`);
+          }
           const actualAnkle = new THREE.Vector3();
           ft.bone.getWorldPosition(actualAnkle);
           const legErr = actualAnkle.distanceTo(new THREE.Vector3(...ls.anklePos));

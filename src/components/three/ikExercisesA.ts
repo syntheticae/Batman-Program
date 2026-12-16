@@ -22,6 +22,10 @@ export interface IKPropSpec {
   axis?: Vec3;
   barY?: number;
   barZ?: number;
+  supportBox?: {
+    pos: Vec3;
+    size: Vec3;
+  };
 }
 
 export interface IKPoseSpec {
@@ -183,13 +187,13 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
 
   arnold_press: (t) => {
     const arc = Math.sin(t * Math.PI);
-    const lx = lr(0.17, 0.27, t) + arc * 0.12;
-    const ly = lr(1.42, 1.94, t);
-    const lz = lr(0.24, 0.03, t) + arc * 0.04;
-    // Smooth supinated (facing face -Z) -> pronated (facing forward +Z) rotation
+    const lx = lr(0.21, 0.27, t) + arc * 0.13;
+    const ly = lr(1.38, 1.92, t);
+    const lz = lr(0.28, 0.04, t) + arc * 0.03;
+    // Anatomical Arnold rotation: palms start facing face (-Z), sweep INWARD (-X for left, +X for right), finish forward (+Z)
     const ang = lr(Math.PI, 0, t);
-    const pNormL: Vec3 = [Math.sin(ang) * 0.65, 0, Math.cos(ang)];
-    const pNormR: Vec3 = [-Math.sin(ang) * 0.65, 0, Math.cos(ang)];
+    const pNormL: Vec3 = [-Math.sin(ang), 0, Math.cos(ang)];
+    const pNormR: Vec3 = [Math.sin(ang), 0, Math.cos(ang)];
     return {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
@@ -197,14 +201,14 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
       clavicleLift: lr(0, 0.12, t),
       leftHand: {
         palmPos: [lx, ly, lz],
-        elbowPole: [lr(0.24, 0.36, t) + arc * 0.18, lr(1.14, 1.56, t), lr(0.4, 0.12, t)],
+        elbowPole: [lr(0.23, 0.36, t) + arc * 0.2, lr(1.13, 1.56, t), lr(0.32, 0.12, t)],
         palmNormal: pNormL,
         fingerDir: [0, 1, 0.1],
         grip: 1,
       },
       rightHand: {
         palmPos: [-lx, ly, lz],
-        elbowPole: [lr(-0.24, -0.36, t) - arc * 0.18, lr(1.14, 1.56, t), lr(0.4, 0.12, t)],
+        elbowPole: [lr(-0.23, -0.36, t) - arc * 0.2, lr(1.13, 1.56, t), lr(0.32, 0.12, t)],
         palmNormal: pNormR,
         fingerDir: [0, 1, 0.1],
         grip: 1,
@@ -371,29 +375,31 @@ export const IK_EXERCISES_A: Record<string, IKEvaluator> = {
 
   // Two-handed overhead triceps extension: both palms cupping underside of top bell on shared center dumbbell!
   triceps_overhead: (t) => {
-    const ang = lr(2.65, 1.45, t);
-    const handY = 1.66 + Math.sin(ang) * 0.28;
-    const handZ = -0.04 + Math.cos(ang) * 0.26;
+    const ang = lr(2.62, 1.48, t);
+    const handY = 1.65 + Math.sin(ang) * 0.27;
+    const handZ = -0.05 + Math.cos(ang) * 0.25;
     return {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
       spineBend: [0, 0, 0],
       clavicleLift: 0.1,
       leftHand: {
-        palmPos: [0.064, handY, handZ],
+        palmPos: [0.068, handY, handZ],
         elbowPole: [0.19, 1.72, 0.28],
-        palmNormal: [-0.82, 0.57, 0],
+        palmNormal: [-0.8, 0.6, 0],
+        fingerDir: [0, 0.36, -0.93],
         grip: 0.72,
       },
       rightHand: {
-        palmPos: [-0.064, handY, handZ],
+        palmPos: [-0.068, handY, handZ],
         elbowPole: [-0.19, 1.72, 0.28],
-        palmNormal: [0.82, 0.57, 0],
+        palmNormal: [0.8, 0.6, 0],
+        fingerDir: [0, 0.36, -0.93],
         grip: 0.72,
       },
       leftLeg: STAND_L_LEG,
       rightLeg: STAND_R_LEG,
-      prop: { type: "dumbbell_center", pos: [0, handY - 0.074, handZ], axis: [0, 1, 0] },
+      prop: { type: "dumbbell_center", pos: [0, handY - 0.076, handZ], axis: [0, 1, 0] },
     };
   },
 

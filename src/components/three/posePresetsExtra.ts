@@ -286,6 +286,34 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rForearm: [-1.45, 0, 0],
     },
   },
+  // Bench-Supported One-Arm DB Row (Tumpuan Kursi): left knee & hand solidly on bench, flat horizontal back
+  bench_one_arm_row: {
+    prop: "dumbbell_right",
+    cycleSec: 3.4,
+    defaultAzimuth: -1.18,
+    defaultPolar: 1.24,
+    targetY: 0.74,
+    camDist: 3.45,
+    flatLeftHand: true,
+    start: {
+      hipsPos: [0, 0.78, -0.18],
+      spineRot: [0.72, 0, 0],
+      chestRot: [0.68, 0, 0],
+      lUpperArm: [-0.85, 0, 0],
+      rUpperArm: [-0.85, 0, -0.1],
+      lForearm: [-0.1, 0, 0],
+      rForearm: [-0.1, 0, 0],
+    },
+    peak: {
+      hipsPos: [0, 0.78, -0.18],
+      spineRot: [0.72, 0, 0],
+      chestRot: [0.68, 0, 0],
+      lUpperArm: [-0.85, 0, 0],
+      rUpperArm: [0.32, 0, -0.18],
+      lForearm: [-0.1, 0, 0],
+      rForearm: [-1.45, 0, 0],
+    },
+  },
   // Two-Arm Bent-Over DB Row: neutral palms clear of thighs, elbows drive cleanly past ribs
   two_arm_db_row: {
     prop: "dumbbell_pair",
@@ -406,13 +434,14 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rTwist: 1.48,
     },
   },
-  // Concentration Curl: wide athletic squat, right elbow braced inside right thigh, true supinated curl
+  // Concentration Curl: seated solidly on low monochrome seat, right elbow braced inside right thigh, true supinated curl
   concentration_curl: {
     prop: "dumbbell_right",
     cycleSec: 3.6,
-    defaultAzimuth: -0.45,
-    defaultPolar: 1.35,
-    targetY: 0.85,
+    defaultAzimuth: -0.34,
+    defaultPolar: 1.32,
+    targetY: 0.72,
+    camDist: 3.15,
     flatLeftHand: true,
     start: {
       hipsPos: [0, 0.62, 0],

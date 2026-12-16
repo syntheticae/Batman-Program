@@ -215,7 +215,7 @@ export const PULL_ARM_LEG_EXERCISES: Exercise[] = [
     ],
     mistakes: ["Bangku goyang / terlalu rendah", "Siku tertarik terlalu jauh melewati punggung"],
     cameraAngle: "side",
-    posePresetId: "staggered_row",
+    posePresetId: "bench_one_arm_row",
   },
   {
     id: "db_curl",

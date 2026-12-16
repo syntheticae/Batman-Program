@@ -60,6 +60,7 @@ export class SculptedAthleteRig {
   private readonly centerDumbbell: THREE.Group;
   private readonly shortBarbell: THREE.Group;
   private readonly pullupBar: THREE.Group;
+  private readonly supportBox: THREE.Group;
   private readonly modelRoot: THREE.Object3D;
 
   private constructor(clonedScene: THREE.Object3D) {
@@ -180,6 +181,18 @@ export class SculptedAthleteRig {
     barMesh.rotation.z = Math.PI / 2;
     this.pullupBar.add(barMesh);
     this.root.add(this.pullupBar);
+
+    // Minimalist monochrome matte studio bench/seat block (only shown for seated/bench-supported presets)
+    this.supportBox = new THREE.Group();
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.55, metalness: 0.25 });
+    const topRimMat = new THREE.MeshStandardMaterial({ color: 0x3a3a42, roughness: 0.35, metalness: 0.55 });
+    this.disposableMats.push(boxMat, topRimMat);
+    const bodyMesh = new THREE.Mesh(reg(new THREE.BoxGeometry(1, 1, 1)), boxMat);
+    const topTrim = new THREE.Mesh(reg(new THREE.BoxGeometry(1.01, 0.03, 1.01)), topRimMat);
+    topTrim.position.y = 0.49;
+    this.supportBox.add(bodyMesh, topTrim);
+    this.supportBox.visible = false;
+    this.root.add(this.supportBox);
   }
 
   public static async create(): Promise<SculptedAthleteRig> {
@@ -359,6 +372,14 @@ export class SculptedAthleteRig {
     this.centerDumbbell.visible = effectiveProp === "dumbbell_center";
     this.shortBarbell.visible = effectiveProp === "short_barbell";
     this.pullupBar.visible = effectiveProp === "pullup_bar";
+
+    if (spec.prop.supportBox) {
+      this.supportBox.visible = true;
+      this.supportBox.position.set(...spec.prop.supportBox.pos);
+      this.supportBox.scale.set(...spec.prop.supportBox.size);
+    } else {
+      this.supportBox.visible = false;
+    }
 
     if (this.pullupBar.visible) {
       this.pullupBar.position.set(0, spec.prop.barY ?? 2.16, spec.prop.barZ ?? 0.04);

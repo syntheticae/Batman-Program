@@ -357,7 +357,8 @@ export const POSE_SEQUENCES_PRIMARY: Record<string, PoseSequence> = {
     cycleSec: 3.8,
     defaultAzimuth: 1.15,
     defaultPolar: 1.35,
-    targetY: 1.28,
+    targetY: 1.24,
+    camDist: 3.7,
     start: {
       lUpperArm: [-2.88, 0, -0.06],
       rUpperArm: [-2.88, 0, 0.06],

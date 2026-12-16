@@ -32,13 +32,13 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
       grip: 0.03,
     },
     leftLeg: {
-      anklePos: [0.13, 0.13, -1.0],
-      kneePole: [0.14, 0.24, -0.54],
+      anklePos: [0.13, 0.12, -1.0],
+      kneePole: [0.14, -0.4, -0.56],
       footPitch: 1.18,
     },
     rightLeg: {
-      anklePos: [-0.13, 0.13, -1.0],
-      kneePole: [-0.14, 0.24, -0.54],
+      anklePos: [-0.13, 0.12, -1.0],
+      kneePole: [-0.14, -0.4, -0.56],
       footPitch: 1.18,
     },
     prop: { type: "none" },
@@ -65,23 +65,23 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
       grip: 0.03,
     },
     leftLeg: {
-      anklePos: [0.13, 0.13, -1.0],
-      kneePole: [0.14, 0.24, -0.54],
+      anklePos: [0.13, 0.12, -1.0],
+      kneePole: [0.14, -0.4, -0.56],
       footPitch: 1.18,
     },
     rightLeg: {
-      anklePos: [-0.13, 0.13, -1.0],
-      kneePole: [-0.14, 0.24, -0.54],
+      anklePos: [-0.13, 0.12, -1.0],
+      kneePole: [-0.14, -0.4, -0.56],
       footPitch: 1.18,
     },
     prop: { type: "none" },
   }),
 
-  // Pike Push-up: razor-sharp straight-back inverted-V with BOTH flat palms & toes anchored on floor
+  // Pike Push-up: razor-sharp inverted-V with split pelvis/spine flexion (zero thigh pinch) & grounded palms/toes
   pike_push_up: (t) => ({
-    pelvisPos: [0, lr(0.76, 0.66, t), lr(-0.18, -0.12, t)],
-    pelvisRot: [lr(2.16, 2.26, t), 0, 0],
-    spineBend: [0.06, 0, 0],
+    pelvisPos: [0, lr(0.74, 0.64, t), lr(-0.18, -0.12, t)],
+    pelvisRot: [lr(1.88, 1.98, t), 0, 0],
+    spineBend: [0.28, 0, 0],
     headPitch: -0.1,
     leftHand: {
       palmPos: [0.27, 0.022, 0.38],
@@ -99,12 +99,12 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
     },
     leftLeg: {
       anklePos: [0.15, 0.12, -0.78],
-      kneePole: [0.15, 0.44, -0.32],
+      kneePole: [0.15, 0.05, -0.18],
       footPitch: 1.05,
     },
     rightLeg: {
       anklePos: [-0.15, 0.12, -0.78],
-      kneePole: [-0.15, 0.44, -0.32],
+      kneePole: [-0.15, 0.05, -0.18],
       footPitch: 1.05,
     },
     prop: { type: "none" },
@@ -242,17 +242,17 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
     };
   },
 
-  // Staggered-Stance One-Arm DB Row (Tumpuan Lutut): flat left palm planted DIRECTLY ON LEFT THIGH/KNEE!
+  // Staggered-Stance One-Arm DB Row (Tumpuan Lutut): flat left palm resting VISIBLY ON TOP of front thigh skin!
   staggered_row: (t) => ({
     pelvisPos: [0, 0.73, -0.08],
     pelvisRot: [0.26, 0, 0],
     spineBend: [0.78, 0, 0],
     headPitch: -0.45,
     leftHand: {
-      palmPos: [0.14, 0.61, 0.22],
-      elbowPole: [0.34, 0.85, 0.12],
-      palmNormal: [0, -1, 0],
-      fingerDir: [0, -0.25, 0.97],
+      palmPos: [0.14, 0.684, 0.265],
+      elbowPole: [0.34, 0.9, 0.12],
+      palmNormal: [0, -0.88, -0.48],
+      fingerDir: [0, -0.48, 0.88],
       grip: 0.04,
     },
     rightHand: {
@@ -274,6 +274,42 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
       footYaw: -0.08,
     },
     prop: { type: "dumbbell_right" },
+  }),
+
+  // Bench-Supported One-Arm DB Row (Tumpuan Kursi): left knee & flat left palm solidly on 48cm monochrome bench, flat back!
+  bench_one_arm_row: (t) => ({
+    pelvisPos: [0, 0.8, -0.18],
+    pelvisRot: [0.8, 0, 0],
+    spineBend: [0.68, 0, 0],
+    headPitch: -0.5,
+    leftHand: {
+      palmPos: [0.17, 0.502, 0.39],
+      elbowPole: [0.28, 0.78, 0.26],
+      palmNormal: [0, -1, 0],
+      fingerDir: [0, 0, 1],
+      grip: 0.03,
+    },
+    rightHand: {
+      palmPos: [lr(-0.25, -0.26, t), lr(0.49, 0.8, t), lr(0.24, -0.02, t)],
+      elbowPole: [lr(-0.34, -0.36, t), lr(0.86, 1.16, t), lr(0.1, -0.32, t)],
+      palmNormal: [1, 0, 0],
+      grip: 1,
+    },
+    leftLeg: {
+      anklePos: [0.16, 0.56, -0.54],
+      kneePole: [0.16, 0.34, -0.14],
+      footPitch: 1.15,
+    },
+    rightLeg: {
+      anklePos: [-0.22, 0.086, -0.34],
+      kneePole: [-0.24, 0.46, 0.05],
+      footPitch: 0,
+      footYaw: -0.14,
+    },
+    prop: {
+      type: "dumbbell_right",
+      supportBox: { pos: [0.17, 0.24, 0.04], size: [0.3, 0.48, 0.96] },
+    },
   }),
 
   two_arm_db_row: (t) => ({
@@ -385,45 +421,49 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
     };
   },
 
+  // Concentration Curl: seated solidly on low monochrome seat, left palm ON TOP of left thigh, right elbow braced inside right thigh!
   concentration_curl: (t) => {
-    const ang = lr(-1.25, 1.05, t);
-    const elbowY = 0.72;
-    const elbowZ = 0.14;
-    const r = 0.24;
+    const ang = lr(-1.26, 0.88, t);
+    const elbowY = 0.62;
+    const elbowZ = 0.16;
+    const r = 0.21;
     const hy = elbowY + Math.sin(ang) * r;
     const hz = elbowZ + Math.cos(ang) * r;
-    const pNorm: Vec3 = [0, Math.cos(ang) * 0.85, -Math.sin(ang) * 0.85 + 0.15];
+    const pNorm: Vec3 = [0.22, Math.cos(ang) * 0.85, -Math.sin(ang) * 0.85 + 0.12];
     return {
-      pelvisPos: [0, 0.56, -0.16],
-      pelvisRot: [0.16, 0, 0],
-      spineBend: [0.55, 0, 0],
-      headPitch: -0.3,
+      pelvisPos: [0, 0.5, -0.18],
+      pelvisRot: [0.18, 0, 0],
+      spineBend: [0.76, 0, 0],
+      headPitch: -0.4,
       leftHand: {
-        palmPos: [0.25, 0.54, 0.24],
-        elbowPole: [0.4, 0.76, 0.08],
+        palmPos: [0.23, 0.628, 0.16],
+        elbowPole: [0.42, 0.78, 0.05],
         palmNormal: [0, -1, 0],
-        fingerDir: [0, -0.2, 0.98],
+        fingerDir: [0.25, -0.1, 0.96],
         grip: 0.04,
       },
       rightHand: {
-        palmPos: [-0.2, hy, hz],
-        elbowPole: [-0.24, 0.58, 0.26],
+        palmPos: [lr(-0.14, -0.11, t), hy, hz],
+        elbowPole: [-0.2, 0.52, 0.2],
         palmNormal: pNorm,
         grip: 1,
       },
       leftLeg: {
-        anklePos: [0.26, 0.086, 0.24],
-        kneePole: [0.38, 0.52, 0.54],
+        anklePos: [0.29, 0.086, 0.32],
+        kneePole: [0.44, 0.52, 0.58],
         footPitch: 0,
-        footYaw: 0.28,
+        footYaw: 0.3,
       },
       rightLeg: {
-        anklePos: [-0.26, 0.086, 0.24],
-        kneePole: [-0.38, 0.52, 0.54],
+        anklePos: [-0.29, 0.086, 0.32],
+        kneePole: [-0.44, 0.52, 0.58],
         footPitch: 0,
-        footYaw: -0.28,
+        footYaw: -0.3,
       },
-      prop: { type: "dumbbell_right" },
+      prop: {
+        type: "dumbbell_right",
+        supportBox: { pos: [0, 0.21, -0.2], size: [0.44, 0.42, 0.34] },
+      },
     };
   },
 
@@ -456,13 +496,12 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
     };
   },
 
+  // Cross-Body Hammer Curl: neutral hammer grip sweeping diagonally IN FRONT of chest with full pec clearance!
   cross_hammer_curl: (t) => {
-    const ang = lr(-1.35, 1.0, t);
-    const elbowY = 1.18;
-    const elbowZ = 0.0;
-    const r = 0.28;
-    const hy = elbowY + Math.sin(ang) * r;
-    const hz = elbowZ + Math.cos(ang) * r;
+    const arc = Math.sin(t * Math.PI);
+    const rx = lr(-0.27, 0.02, t) - arc * 0.03;
+    const ry = lr(0.88, 1.34, t);
+    const rz = lr(0.06, 0.3, t) + arc * 0.06;
     return {
       pelvisPos: [0, 0.945, -0.043],
       pelvisRot: [0, 0, 0],
@@ -474,9 +513,9 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
         grip: 0.22,
       },
       rightHand: {
-        palmPos: [lr(-0.26, 0.04, t), hy, hz + 0.04],
-        elbowPole: [-0.32, 1.12, -0.22],
-        palmNormal: [0.65, 0.2, -0.73],
+        palmPos: [rx, ry, rz],
+        elbowPole: [-0.31, 1.12, -0.14],
+        palmNormal: [lr(0.95, 0.45, t), lr(0, -0.15, t), lr(-0.3, -0.88, t)],
         grip: 1,
       },
       leftLeg: STAND_L_LEG,
@@ -533,12 +572,12 @@ const IK_EXERCISES_B: Record<string, IKEvaluator> = {
     },
     leftLeg: {
       anklePos: [0.13, 0.12, -0.88],
-      kneePole: [0.14, 0.16, -0.46],
+      kneePole: [0.14, -0.4, -0.46],
       footPitch: 1.15,
     },
     rightLeg: {
       anklePos: [-0.13, 0.12, -0.88],
-      kneePole: [-0.14, 0.16, -0.46],
+      kneePole: [-0.14, -0.4, -0.46],
       footPitch: 1.15,
     },
     prop: { type: "dumbbell_pair" },
