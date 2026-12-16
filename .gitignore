@@ -1,0 +1,17 @@
+node_modules
+dist
+build
+*.ipa
+*.xcarchive
+*.mobileprovision
+*.p12
+*.p8
+*.log
+.env
+.env.*
+.DS_Store
+ios/App/Pods/
+ios/App/Podfile.lock
+ios/App/App/public/
+ios/App/build/
+ExportOptions.plist

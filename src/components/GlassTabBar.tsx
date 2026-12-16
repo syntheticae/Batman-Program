@@ -1,0 +1,54 @@
+import { CalendarDays, Dumbbell, FileText, TrendingUp } from "lucide-react";
+import { triggerHaptic } from "@/lib/platform";
+
+export type PrimaryTab = "today" | "program" | "progress" | "report";
+
+interface GlassTabBarProps {
+  activeTab: PrimaryTab;
+  onSelect: (tab: PrimaryTab) => void;
+}
+
+const TABS: { id: PrimaryTab; label: string; Icon: typeof Dumbbell }[] = [
+  { id: "today", label: "Hari ini", Icon: Dumbbell },
+  { id: "program", label: "Program", Icon: CalendarDays },
+  { id: "progress", label: "Progres", Icon: TrendingUp },
+  { id: "report", label: "Laporan", Icon: FileText },
+];
+
+export function GlassTabBar({ activeTab, onSelect }: GlassTabBarProps) {
+  const activeIdx = Math.max(
+    0,
+    TABS.findIndex((t) => t.id === activeTab),
+  );
+
+  return (
+    <nav aria-label="Navigasi utama" className="glass-tabbar liquid-glass">
+      <div
+        aria-hidden="true"
+        className="glass-tab-lens"
+        style={{ transform: `translateX(${activeIdx * 100}%)` }}
+      />
+      {TABS.map(({ id, label, Icon }) => {
+        const isActive = id === activeTab;
+        return (
+          <button
+            key={id}
+            type="button"
+            className="glass-tab-btn"
+            aria-current={isActive ? "page" : undefined}
+            aria-label={label}
+            onClick={() => {
+              if (!isActive) {
+                void triggerHaptic("selection");
+                onSelect(id);
+              }
+            }}
+          >
+            <Icon size={19} strokeWidth={isActive ? 2.1 : 1.65} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
