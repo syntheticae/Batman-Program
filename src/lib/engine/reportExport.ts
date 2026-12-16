@@ -149,14 +149,15 @@ export function generateAiMarkdownReport(
       : "- Tidak ada keluhan nyeri tercatat pada periode ini.",
     "",
     "## 7. Log Set Terbaru (maks 40 baris)",
-    "| Tanggal | Gerakan | Mode | Set | Plat | Handle | Total | Rep | Nyaman |",
-    "|---|---|---|---:|---:|---:|---:|---:|---|",
+    "| Tanggal | Gerakan | Mode | Set | Plat | Handle | Total | Rep | RIR | Nyaman |",
+    "|---|---|---|---:|---:|---:|---:|---:|---:|---|",
   );
 
   for (const l of logs.slice(-40)) {
     const name = data.exercisesById[l.exerciseId]?.name ?? l.exerciseId;
+    const rirText = l.rir !== undefined ? (l.rir >= 3 ? "3+" : String(l.rir)) : "-";
     lines.push(
-      `| ${l.date} | ${name} | ${l.equipmentMode} | ${l.setNumber} | ${formatWeightId(l.plateKg)} | ${formatWeightId(l.handleKg)} | ${formatWeightId(l.totalKg)} | ${l.reps} | ${l.discomfort ?? "nyaman"} |`,
+      `| ${l.date} | ${name} | ${l.equipmentMode} | ${l.setNumber} | ${formatWeightId(l.plateKg)} | ${formatWeightId(l.handleKg)} | ${formatWeightId(l.totalKg)} | ${l.reps} | ${rirText} | ${l.discomfort ?? "nyaman"} |`,
     );
   }
 
@@ -176,7 +177,7 @@ export function generateSetLogsCsv(
   exercisesById: Record<string, Exercise>,
 ): string {
   const header =
-    "date,sessionId,exerciseId,exerciseName,equipmentMode,setNumber,plateKg,handleKg,totalKg,reps,discomfort,isPR";
+    "date,sessionId,exerciseId,exerciseName,equipmentMode,setNumber,plateKg,handleKg,totalKg,reps,rir,discomfort,isPR";
   const rows = logs.map((l) => {
     const name = (exercisesById[l.exerciseId]?.name ?? l.exerciseId).replace(/,/g, " ");
     return [
@@ -190,6 +191,7 @@ export function generateSetLogsCsv(
       l.handleKg,
       l.totalKg,
       l.reps,
+      l.rir ?? "",
       l.discomfort ?? "nyaman",
       l.isPR ? "true" : "false",
     ].join(",");

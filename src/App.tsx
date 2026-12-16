@@ -285,6 +285,7 @@ export function App() {
           lightMode={activeWorkoutLightMode}
           settings={settings}
           permanentSwaps={permanentSwaps}
+          previousSessions={sessions}
           historicalLogs={setLogs}
           onFinishSession={handleFinishSession}
           onCancel={(discarded) => {

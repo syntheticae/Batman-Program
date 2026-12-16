@@ -71,13 +71,38 @@ export function evaluateNextTarget(params: {
 
   const allHitUpper = lastWorkingSets.every((s) => s.reps >= maxRep);
   const minHit = Math.min(...lastWorkingSets.map((s) => s.reps));
+  const rirSamples = lastWorkingSets
+    .map((s) => s.rir)
+    .filter((r): r is number => typeof r === "number" && Number.isFinite(r));
+  const avgRir =
+    rirSamples.length > 0
+      ? round2(rirSamples.reduce((sum, r) => sum + r, 0) / rirSamples.length)
+      : null;
 
   if (!allHitUpper) {
+    if (avgRir !== null && avgRir >= 3) {
+      return {
+        action: "add_reps",
+        targetPlateKg: closest.plateKg,
+        targetReps: [Math.min(minHit + 2, maxRep), maxRep],
+        message: `Sesi lalu masih ringan (RIR ${String(avgRir).replace(".", ",")}). Pertahankan plat ${formatWeightId(closest.plateKg)}, dorong +2 rep sambil jaga tempo.`,
+      };
+    }
     return {
       action: "add_reps",
       targetPlateKg: closest.plateKg,
       targetReps: [Math.min(minHit + 1, maxRep), maxRep],
       message: `Pertahankan plat ${formatWeightId(closest.plateKg)}, kejar semua set tembus ${maxRep} rep.`,
+    };
+  }
+
+  // Effort-based guard: if all sets hit upper reps ONLY at true failure (RIR 0) on non-failure lifts, consolidate first
+  if (!exercise.allowFailure && avgRir !== null && avgRir <= 0.25) {
+    return {
+      action: "hold_and_push_reps",
+      targetPlateKg: closest.plateKg,
+      targetReps: [maxRep, maxRep],
+      message: `Batas atas tercapai tapi RIR 0 (gagal). Konsolidasikan plat ${formatWeightId(closest.plateKg)} hingga tersisa 1–2 rep sebelum naik beban.`,
     };
   }
 
@@ -231,4 +256,49 @@ export function computeWeeklyMuscleVolume(
     for (const m of ex.secondaryMuscles) totals[m] += 0.5;
   }
   return totals;
+}
+
+/**
+ * Total session tonnage (kg) based on totalKg * reps for loaded sets (and plateKg/0 for bodyweight).
+ */
+export function computeSessionVolumeKg(logs: SetLog[]): number {
+  const sum = logs.reduce((acc, l) => {
+    const load = l.equipmentMode === "bodyweight" ? Math.max(0, l.plateKg) : Math.max(0, l.totalKg);
+    return acc + load * Math.max(0, l.reps);
+  }, 0);
+  return Math.round(sum * 10) / 10;
+}
+
+/**
+ * Compares current session volume against the most recent completed session for the same program day.
+ */
+export function compareSessionVolume(params: {
+  currentLogs: SetLog[];
+  dayId: string;
+  currentSessionId: string;
+  sessions: Session[];
+  historicalLogs: SetLog[];
+}): {
+  currentVolumeKg: number;
+  prevVolumeKg: number | null;
+  deltaPct: number | null;
+  prevDate: string | null;
+} {
+  const currentVolumeKg = computeSessionVolumeKg(params.currentLogs);
+  const prevSameDay = [...params.sessions]
+    .filter((s) => s.dayId === params.dayId && s.id !== params.currentSessionId && s.completed)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt))[0];
+
+  if (!prevSameDay) {
+    return { currentVolumeKg, prevVolumeKg: null, deltaPct: null, prevDate: null };
+  }
+
+  const prevLogs = params.historicalLogs.filter((l) => l.sessionId === prevSameDay.id);
+  const prevVolumeKg = computeSessionVolumeKg(prevLogs);
+  if (prevVolumeKg <= 0) {
+    return { currentVolumeKg, prevVolumeKg: null, deltaPct: null, prevDate: prevSameDay.date };
+  }
+
+  const deltaPct = Math.round(((currentVolumeKg - prevVolumeKg) / prevVolumeKg) * 100);
+  return { currentVolumeKg, prevVolumeKg, deltaPct, prevDate: prevSameDay.date };
 }

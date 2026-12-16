@@ -138,7 +138,9 @@ export function ProgressPhotosSection({
 
       <SelfieOverlayCameraModal
         open={camOpen}
+        pose={pose}
         ghostUrl={latest?.dataUrl}
+        ghostDate={latest?.date}
         onCapture={(url) => void saveCaptured(url)}
         onClose={() => setCamOpen(false)}
       />

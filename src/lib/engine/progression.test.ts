@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getPlateLadder } from "./plates";
 import {
   calculateEpley1RM,
+  compareSessionVolume,
+  computeSessionVolumeKg,
   computeWeeklyMuscleVolume,
   detectDeloadTrigger,
   detectPR,
@@ -112,5 +114,59 @@ describe("progression engine", () => {
     expect(vol.deltoid_lat).toBe(2);
     expect(vol.triceps).toBe(1);
     expect(calculateEpley1RM(7, 10)).toBeGreaterThan(9);
+  });
+
+  it("uses recorded RIR to hold plate on RIR 0 failure and push +2 reps on easy RIR 3+", () => {
+    const ladder = getPlateLadder("adjustable_pair", equipA);
+    const hardTop = evaluateNextTarget({
+      exercise: ohpExercise,
+      lastWorkingSets: [
+        makeLog({ setNumber: 1, reps: 10, rir: 0 }),
+        makeLog({ setNumber: 2, reps: 10, rir: 0 }),
+      ],
+      ladder,
+    });
+    expect(hardTop.action).toBe("hold_and_push_reps");
+    expect(hardTop.targetPlateKg).toBe(7);
+
+    const easyMid = evaluateNextTarget({
+      exercise: ohpExercise,
+      lastWorkingSets: [makeLog({ setNumber: 1, reps: 7, rir: 3 })],
+      ladder,
+    });
+    expect(easyMid.action).toBe("add_reps");
+    expect(easyMid.targetReps[0]).toBe(9);
+  });
+
+  it("computes session volume and delta percentage vs previous same-day session", () => {
+    const prevLogs = [
+      makeLog({ id: "p1", sessionId: "prev-1", totalKg: 7.5, reps: 8 }),
+      makeLog({ id: "p2", sessionId: "prev-1", totalKg: 7.5, reps: 8 }),
+    ];
+    const curLogs = [
+      makeLog({ id: "c1", sessionId: "cur-1", totalKg: 7.5, reps: 10 }),
+      makeLog({ id: "c2", sessionId: "cur-1", totalKg: 7.5, reps: 10 }),
+    ];
+    expect(computeSessionVolumeKg(curLogs)).toBe(150);
+    const cmp = compareSessionVolume({
+      currentLogs: curLogs,
+      dayId: "sen",
+      currentSessionId: "cur-1",
+      sessions: [
+        {
+          id: "prev-1",
+          date: "2026-12-10",
+          startedAt: "2026-12-10T07:00:00Z",
+          dayId: "sen",
+          dayTitle: "Dorong · Bahu",
+          durationSec: 1800,
+          blockPhase: "fondasi",
+          completed: true,
+        },
+      ],
+      historicalLogs: prevLogs,
+    });
+    expect(cmp.prevVolumeKg).toBe(120);
+    expect(cmp.deltaPct).toBe(25);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeftRight, Check, Flame, Info, SkipForward, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Award, Check, Flame, Info, SkipForward, Trash2, X } from "lucide-react";
 import type {
   AppSettings,
   DiscomfortLevel,
@@ -17,7 +17,7 @@ import {
   formatWeightId,
   getPlateLadder,
 } from "@/lib/engine/plates";
-import { detectPR, evaluateNextTarget } from "@/lib/engine/progression";
+import { compareSessionVolume, detectPR, evaluateNextTarget } from "@/lib/engine/progression";
 import { computeRemainingSec, localIso } from "@/lib/date";
 import { clearActiveDraft, saveActiveDraft } from "@/db/batmanDb";
 import {
@@ -46,6 +46,7 @@ interface WorkoutScreenProps {
   lightMode?: boolean;
   settings: AppSettings;
   permanentSwaps: ExerciseSwap[];
+  previousSessions?: Session[];
   historicalLogs: SetLog[];
   onFinishSession: (payload: {
     session: Session;
@@ -54,6 +55,13 @@ interface WorkoutScreenProps {
   }) => Promise<void>;
   onCancel: (discarded: boolean) => void;
 }
+
+const RIR_CHOICES: { value: number; label: string; hint: string }[] = [
+  { value: 0, label: "0", hint: "Gagal / maksimal" },
+  { value: 1, label: "1", hint: "1 rep tersisa" },
+  { value: 2, label: "2", hint: "2 rep tersisa" },
+  { value: 3, label: "3+", hint: "Masih ringan" },
+];
 
 const MODE_LABEL: Record<EquipmentMode, string> = {
   adjustable_pair: "Sepasang DB",
@@ -87,6 +95,7 @@ export function WorkoutScreen({
   lightMode = false,
   settings,
   permanentSwaps,
+  previousSessions = [],
   historicalLogs,
   onFinishSession,
   onCancel,
@@ -183,6 +192,8 @@ export function WorkoutScreen({
   const [editingSet, setEditingSet] = useState<SetLog | null>(null);
   const [editPlateKg, setEditPlateKg] = useState(0);
   const [editReps, setEditReps] = useState(8);
+  const [editRir, setEditRir] = useState<number | undefined>(undefined);
+  const [lastLoggedSetId, setLastLoggedSetId] = useState<string | null>(null);
 
   const [summaryMode, setSummaryMode] = useState(false);
   const [sessionNotes, setSessionNotes] = useState(() => initialDraft?.notes ?? "");
@@ -297,6 +308,7 @@ export function WorkoutScreen({
     draft.isPR = pr.isPR;
 
     setLoggedSets((prev) => [...prev, draft]);
+    setLastLoggedSetId(draft.id);
     await triggerHaptic(pr.isPR ? "success" : "medium");
 
     if (setNumber >= targetSetsCount && slotIndex < day.slots.length - 1) {
@@ -313,10 +325,24 @@ export function WorkoutScreen({
     }
   };
 
+  const handleTagLastRir = (rirVal: number) => {
+    const targetId = lastLoggedSetId ?? loggedSets[loggedSets.length - 1]?.id;
+    if (!targetId) return;
+    setLoggedSets((prev) =>
+      prev.map((item) =>
+        item.id === targetId
+          ? { ...item, rir: item.rir === rirVal ? undefined : rirVal }
+          : item,
+      ),
+    );
+    void triggerHaptic("selection");
+  };
+
   const handleOpenEditSet = (setItem: SetLog) => {
     setEditingSet(setItem);
     setEditPlateKg(setItem.plateKg);
     setEditReps(setItem.reps);
+    setEditRir(setItem.rir);
   };
 
   const handleSaveEditedSet = () => {
@@ -333,6 +359,7 @@ export function WorkoutScreen({
               totalKg: step.totalKg,
               platesPerSide: step.platesPerSide,
               reps: editReps,
+              rir: editRir,
             }
           : item,
       );
@@ -450,64 +477,6 @@ export function WorkoutScreen({
   const fmtTime = (sec: number) =>
     `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
-  if (summaryMode) {
-    const prCount = loggedSets.filter((l) => l.isPR).length;
-    return (
-      <div className="app-scroll-shell flex flex-col justify-between pb-8">
-        <div className="space-y-7 pt-4">
-          <h1 className="font-serif-hero text-[38px] leading-none text-white">Sesi Selesai</h1>
-          <div className="grid grid-cols-3 gap-4 py-2">
-            <div>
-              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
-                {loggedSets.length}
-              </div>
-              <div className="mt-1 text-xs text-white/45">Set</div>
-            </div>
-            <div>
-              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
-                {fmtTime(elapsedSec)}
-              </div>
-              <div className="mt-1 text-xs text-white/45">Durasi</div>
-            </div>
-            <div>
-              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
-                {prCount}
-              </div>
-              <div className="mt-1 text-xs text-white/45">PR</div>
-            </div>
-          </div>
-
-          <textarea
-            rows={3}
-            value={sessionNotes}
-            onChange={(e) => setSessionNotes(e.target.value)}
-            placeholder="Catatan singkat sesi ini (opsional)..."
-            className="surface-ghost w-full rounded-2xl p-4 text-xs text-white placeholder:text-white/30 focus:outline-none"
-          />
-        </div>
-
-        <div className="space-y-2.5 pt-4">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSaveWorkout()}
-            className="glass-btn-primary w-full"
-          >
-            <Check size={16} />
-            <span>{saving ? "Menyimpan..." : "Simpan sesi"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSummaryMode(false)}
-            className="glass-btn-quiet w-full"
-          >
-            Kembali ke latihan
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const nextUpLabel = useMemo(() => {
     const nextSetNum = currentExerciseLogged.length + 1;
     if (nextSetNum <= targetSetsCount) {
@@ -535,6 +504,159 @@ export function WorkoutScreen({
     sessionSwapsMap,
     isLightMode,
   ]);
+
+  if (summaryMode) {
+    const prSets = loggedSets.filter((l) => l.isPR);
+    const volCmp = compareSessionVolume({
+      currentLogs: loggedSets,
+      dayId: day.id,
+      currentSessionId: sessionId,
+      sessions: previousSessions,
+      historicalLogs,
+    });
+
+    // Group completed sets by exercise for crisp breakdown
+    const grouped = new Map<string, SetLog[]>();
+    for (const l of loggedSets) {
+      const arr = grouped.get(l.exerciseId) ?? [];
+      arr.push(l);
+      grouped.set(l.exerciseId, arr);
+    }
+
+    const fmtVolume = (kg: number) =>
+      kg >= 1000
+        ? `${(kg / 1000).toFixed(2).replace(".", ",")} t`
+        : `${Math.round(kg).toLocaleString("id-ID")} kg`;
+
+    return (
+      <div className="app-scroll-shell flex flex-col justify-between pb-8">
+        <div className="space-y-6 pt-3">
+          <div>
+            <h1 className="font-serif-hero text-[36px] leading-none text-white">Sesi Selesai</h1>
+            <p className="mt-1 text-xs tabular-nums text-white/55">
+              {day.title} · {todayIso}
+              {isLightMode ? " · Versi ringan" : ""}
+            </p>
+          </div>
+
+          {/* 3-Column Hero Telemetry: Sets, Duration, Volume vs previous */}
+          <div className="hairline-b grid grid-cols-3 gap-3 pb-5">
+            <div>
+              <div className="font-serif-hero tabular-nums text-[36px] leading-none text-white">
+                {loggedSets.length}
+              </div>
+              <div className="mt-1 text-xs text-white/55">Set</div>
+            </div>
+            <div>
+              <div className="font-serif-hero tabular-nums text-[36px] leading-none text-white">
+                {fmtTime(elapsedSec)}
+              </div>
+              <div className="mt-1 text-xs text-white/55">Durasi</div>
+            </div>
+            <div className="text-right">
+              <div className="font-serif-hero tabular-nums text-[32px] leading-none text-white">
+                {volCmp.currentVolumeKg > 0 ? fmtVolume(volCmp.currentVolumeKg) : `${prSets.length} PR`}
+              </div>
+              <div className="mt-1 text-xs tabular-nums text-white/55">
+                {volCmp.deltaPct !== null
+                  ? `${volCmp.deltaPct > 0 ? "+" : ""}${volCmp.deltaPct}% vs lalu`
+                  : volCmp.currentVolumeKg > 0
+                    ? "Volume sesi"
+                    : "Rekor baru"}
+              </div>
+            </div>
+          </div>
+
+          {/* PR Highlights */}
+          {prSets.length > 0 && (
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Award size={14} className="text-white/85" />
+                <span>Rekor Baru ({prSets.length} PR)</span>
+              </div>
+              <div className="space-y-1.5">
+                {prSets.slice(0, 4).map((l) => (
+                  <div
+                    key={l.id}
+                    className="surface-ghost flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="truncate font-medium text-white">
+                      {compactExerciseTitle(EXERCISES_BY_ID[l.exerciseId]?.name ?? l.exerciseId)}
+                    </span>
+                    <span className="shrink-0 tabular-nums font-semibold text-white">
+                      {l.equipmentMode === "bodyweight" ? "BW" : formatWeightId(l.totalKg)} × {l.reps}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Exercise Breakdown */}
+          {grouped.size > 0 && (
+            <div className="space-y-1">
+              <div className="pb-1 text-xs font-semibold text-white/60">Ringkasan Gerakan</div>
+              {Array.from(grouped.entries()).map(([exId, sets]) => {
+                const best = sets.reduce((a, b) =>
+                  b.plateKg > a.plateKg || (b.plateKg === a.plateKg && b.reps > a.reps) ? b : a,
+                );
+                const rirs = sets.map((s) => s.rir).filter((r): r is number => r !== undefined);
+                const avgRir =
+                  rirs.length > 0
+                    ? Math.round((rirs.reduce((a, b) => a + b, 0) / rirs.length) * 10) / 10
+                    : null;
+                return (
+                  <div
+                    key={exId}
+                    className="hairline-b flex items-center justify-between gap-2 py-2.5 text-xs last:border-0"
+                  >
+                    <span className="truncate text-white/90">
+                      {compactExerciseTitle(EXERCISES_BY_ID[exId]?.name ?? exId)}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-white/60">
+                      {sets.length} set ·{" "}
+                      <strong className="text-white/90">
+                        {best.equipmentMode === "bodyweight" ? "BW" : formatWeightId(best.totalKg)}×
+                        {best.reps}
+                      </strong>
+                      {avgRir !== null ? ` · RIR ${String(avgRir).replace(".", ",")}` : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <textarea
+            rows={2}
+            value={sessionNotes}
+            onChange={(e) => setSessionNotes(e.target.value)}
+            placeholder="Catatan singkat sesi ini (opsional)..."
+            className="surface-ghost w-full rounded-2xl p-3.5 text-xs text-white placeholder:text-white/40 focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-2.5 pt-4">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSaveWorkout()}
+            className="glass-btn-primary w-full"
+          >
+            <Check size={16} />
+            <span>{saving ? "Menyimpan..." : "Simpan sesi"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSummaryMode(false)}
+            className="glass-btn-quiet w-full"
+          >
+            Kembali ke latihan
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app-scroll-shell flex flex-col justify-between pb-7">
@@ -747,7 +869,42 @@ export function WorkoutScreen({
         )}
 
         {restLeft > 0 ? (
-          <div className="space-y-2.5 py-1">
+          <div className="space-y-3 py-1">
+            {/* Quick 1-tap post-set RIR selector (effort-based progression, 100% optional) */}
+            {(() => {
+              const lastLog =
+                loggedSets.find((l) => l.id === lastLoggedSetId) ?? loggedSets[loggedSets.length - 1];
+              const activeChoice = RIR_CHOICES.find((c) => c.value === lastLog?.rir);
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-white/55">Sisa tenaga set tadi (RIR)</span>
+                    <span className="text-white/80">
+                      {activeChoice ? activeChoice.hint : `Target ${exercise.rirTarget}`}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Catat RIR set terakhir"
+                    className="segmented-track grid-cols-4 text-xs"
+                  >
+                    {RIR_CHOICES.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => handleTagLastRir(c.value)}
+                        className={`segmented-btn hit-44 tabular-nums ${
+                          lastLog?.rir === c.value ? "segmented-btn-active" : ""
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="truncate text-xs text-white/60">
               Berikutnya · <span className="font-semibold text-white/90">{nextUpLabel}</span>
             </div>
@@ -1053,6 +1210,24 @@ export function WorkoutScreen({
                     >
                       +
                     </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pb-1">
+                  <div className="text-xs text-white/55">Sisa tenaga (RIR)</div>
+                  <div className="segmented-track grid-cols-4 text-xs">
+                    {RIR_CHOICES.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => setEditRir((prev) => (prev === c.value ? undefined : c.value))}
+                        className={`segmented-btn hit-44 tabular-nums ${
+                          editRir === c.value ? "segmented-btn-active" : ""
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
