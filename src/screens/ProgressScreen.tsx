@@ -141,7 +141,7 @@ export function ProgressScreen({
   }, [setLogs]);
 
   const topE1rms = useMemo(() => {
-    const ids = ["overhead_press", "staggered_row", "db_curl", "lateral_raise"];
+    const ids = ["overhead_press", "staggered_row", "db_curl", "lateral_raise", "goblet_squat"];
     return ids
       .map((id) => {
         const logs = setLogs.filter((l) => l.exerciseId === id);
@@ -149,14 +149,41 @@ export function ProgressScreen({
         const best = logs.reduce(
           (acc, cur) => {
             const e1rm = calculateEpley1RM(cur.plateKg, cur.reps);
-            return e1rm > acc.e1rm ? { plateKg: cur.plateKg, reps: cur.reps, e1rm } : acc;
+            return e1rm > acc.e1rm
+              ? { plateKg: cur.plateKg, totalKg: cur.totalKg, reps: cur.reps, e1rm }
+              : acc;
           },
-          { plateKg: 0, reps: 0, e1rm: 0 },
+          { plateKg: 0, totalKg: 0, reps: 0, e1rm: 0 },
         );
         return { name: EXERCISES_BY_ID[id]?.name ?? id, ...best };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [setLogs]);
+
+  const milestones = useMemo(() => {
+    const uniqueDates = Array.from(new Set(sessions.map((s) => s.date))).sort().reverse();
+    let streak = 0;
+    const cursor = new Date();
+    for (let i = 0; i < 60; i++) {
+      const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+      if (uniqueDates.includes(iso)) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else if (i === 0) {
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 6);
+    const cutoffIso = cutoff.toISOString().slice(0, 10);
+    const last7Count = new Set(sessions.filter((s) => s.date >= cutoffIso).map((s) => s.date)).size;
+    const gap = latestM
+      ? Math.max(0, Math.round((latestM.waistCm - settings.profile.targetWaistCm) * 10) / 10)
+      : null;
+    return { streak, last7Count, gap };
+  }, [sessions, latestM, settings.profile.targetWaistCm]);
 
   return (
     <div className="app-scroll-shell space-y-5">
@@ -193,8 +220,31 @@ export function ProgressScreen({
 
       {subTab === "summary" && (
         <div className="space-y-1">
+          {/* V-Taper Milestone & Streak Strip */}
+          <div className="hairline-b grid grid-cols-3 gap-3 pb-4 pt-1">
+            <div>
+              <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
+                {milestones.streak} <span className="font-ui text-xs text-white/45">hr</span>
+              </div>
+              <div className="mt-1 text-[11px] text-white/45">Streak aktif</div>
+            </div>
+            <div>
+              <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
+                {milestones.last7Count}/7
+              </div>
+              <div className="mt-1 text-[11px] text-white/45">7 hari terakhir</div>
+            </div>
+            <div className="text-right">
+              <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
+                {milestones.gap !== null ? `−${String(milestones.gap).replace(".", ",")}` : "—"}
+                <span className="font-ui text-xs text-white/45"> cm</span>
+              </div>
+              <div className="mt-1 text-[11px] text-white/45">Ke target 85</div>
+            </div>
+          </div>
+
           {plateau.plateaued && plateau.message && (
-            <div className="pb-2 text-xs text-white/75">{plateau.message}</div>
+            <div className="pt-2 text-xs text-white/75">{plateau.message}</div>
           )}
 
           <MonochromeChart
@@ -244,13 +294,17 @@ export function ProgressScreen({
           </div>
 
           {topE1rms.length > 0 && (
-            <div className="hairline-b py-4 space-y-2">
-              <div className="text-sm font-medium text-white">e1RM Plat</div>
+            <div className="hairline-b py-4 space-y-2.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-semibold text-white">Rekor Plat (PR)</span>
+                <span className="text-[11px] text-white/40">Beban plat · e1RM</span>
+              </div>
               {topE1rms.map((row) => (
                 <div key={row.name} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate text-white/75">{row.name}</span>
+                  <span className="truncate text-white/80">{row.name}</span>
                   <span className="shrink-0 tabular-nums text-white">
-                    {formatWeightId(row.e1rm)}
+                    {formatWeightId(row.plateKg)}×{row.reps}{" "}
+                    <span className="text-white/40">({formatWeightId(row.e1rm)})</span>
                   </span>
                 </div>
               ))}

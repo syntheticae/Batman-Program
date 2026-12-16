@@ -1,7 +1,7 @@
-import { CalendarDays, Dumbbell, FileText, TrendingUp } from "lucide-react";
+import { Box, CalendarDays, Dumbbell, FileText, TrendingUp } from "lucide-react";
 import { triggerHaptic } from "@/lib/platform";
 
-export type PrimaryTab = "today" | "program" | "progress" | "report";
+export type PrimaryTab = "today" | "program" | "studio" | "progress" | "report";
 
 interface GlassTabBarProps {
   activeTab: PrimaryTab;
@@ -11,6 +11,7 @@ interface GlassTabBarProps {
 const TABS: { id: PrimaryTab; label: string; Icon: typeof Dumbbell }[] = [
   { id: "today", label: "Hari ini", Icon: Dumbbell },
   { id: "program", label: "Program", Icon: CalendarDays },
+  { id: "studio", label: "Pustaka 3D & Plat", Icon: Box },
   { id: "progress", label: "Progres", Icon: TrendingUp },
   { id: "report", label: "Laporan", Icon: FileText },
 ];

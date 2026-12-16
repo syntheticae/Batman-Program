@@ -78,7 +78,13 @@ export function createSculptedAnatomyMaterial(): {
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        vBindPos = position;`,
+        vBindPos = position;
+        // Natural masculine athletic torso proportions: remove exaggerated comic hourglass waist pinch
+        float waistBand = exp(-pow((position.y - 1.115) / 0.135, 2.0)) * smoothstep(0.24, 0.06, abs(position.x));
+        float lowerHipTrim = exp(-pow((position.y - 0.945) / 0.085, 2.0)) * smoothstep(0.08, 0.19, abs(position.x));
+        transformed.x += sign(position.x) * waistBand * 0.028;
+        transformed.z *= 1.0 + waistBand * 0.08;
+        transformed.x *= 1.0 - lowerHipTrim * 0.065;`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -187,7 +193,7 @@ export function createSculptedAnatomyMaterial(): {
       );
   };
 
-  material.customProgramCacheKey = () => "batman-sculpted-anatomy-v6-realist";
+  material.customProgramCacheKey = () => "batman-sculpted-anatomy-v7-masculine";
   return { material, uniforms };
 }
 

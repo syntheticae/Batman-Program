@@ -14,6 +14,7 @@ interface ExerciseStage3DProps {
   height?: number;
   compact?: boolean;
   propOverride?: RigPropType;
+  tempoText?: string;
 }
 
 export function ExerciseStage3D({
@@ -23,8 +24,10 @@ export function ExerciseStage3D({
   height = 320,
   compact = false,
   propOverride,
+  tempoText,
 }: ExerciseStage3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const tempoPhaseRef = useRef<HTMLSpanElement | null>(null);
   const seq = useMemo(
     () => POSE_SEQUENCES[posePresetId] ?? POSE_SEQUENCES.idle_vtaper,
     [posePresetId],
@@ -191,6 +194,19 @@ export function ExerciseStage3D({
         } else {
           t01 = 0.5 + 0.5 * Math.cos(Math.PI * ((p - 0.5) / 0.5));
         }
+
+        if (tempoPhaseRef.current) {
+          const nextLabel = effectiveSeq.circleMode
+            ? "Putar stabil"
+            : p < 0.35
+              ? "Angkat"
+              : p < 0.5
+                ? "Tahan"
+                : "Turun pelan";
+          if (tempoPhaseRef.current.textContent !== nextLabel) {
+            tempoPhaseRef.current.textContent = nextLabel;
+          }
+        }
       }
 
       const pulse = effectiveSeq.circleMode ? 0.72 : t01;
@@ -276,6 +292,15 @@ export function ExerciseStage3D({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black to-transparent"
       />
+
+      {!compact && tempoText && !reducedMotion && (
+        <div className="pill-machined pointer-events-none absolute bottom-3 left-5 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] tabular-nums">
+          <span ref={tempoPhaseRef} className="font-semibold text-white">
+            Angkat
+          </span>
+          <span className="text-white/40">· {tempoText}</span>
+        </div>
+      )}
 
       {!compact && (
         <div className="absolute bottom-3 right-5 flex items-center gap-1.5">

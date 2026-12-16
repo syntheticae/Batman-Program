@@ -19,6 +19,8 @@ import { ProgramScreen } from "@/screens/ProgramScreen";
 import { ProgressScreen } from "@/screens/ProgressScreen";
 import { ReportScreen } from "@/screens/ReportScreen";
 import { PoseLabScreen } from "@/screens/PoseLabScreen";
+import { StudioScreen } from "@/screens/StudioScreen";
+import { BASE_PROGRAM_DAYS } from "@/data/program";
 
 export function App() {
   const [loading, setLoading] = useState(true);
@@ -110,6 +112,14 @@ export function App() {
     await batmanDb.sessions.put(payload.session);
     if (payload.newLogs.length) await batmanDb.setLogs.bulkPut(payload.newLogs);
     if (payload.newSwaps.length) await batmanDb.exerciseSwaps.bulkPut(payload.newSwaps);
+    if (settings?.scheduleMode === "cycle") {
+      const doneIdx = BASE_PROGRAM_DAYS.findIndex((d) => d.id === payload.session.dayId);
+      const nextIdx =
+        doneIdx >= 0
+          ? (doneIdx + 1) % BASE_PROGRAM_DAYS.length
+          : ((settings.cycleDayIndex ?? 0) + 1) % BASE_PROGRAM_DAYS.length;
+      await batmanDb.settings.put({ ...settings, cycleDayIndex: nextIdx });
+    }
     await runAutoBackup();
     setActiveWorkoutDayId(null);
     setActiveWorkoutDate(undefined);
@@ -147,6 +157,14 @@ export function App() {
       completed: true,
       notes: note,
     });
+    if (settings?.scheduleMode === "cycle") {
+      const doneIdx = BASE_PROGRAM_DAYS.findIndex((d) => d.id === dayId);
+      const nextIdx =
+        doneIdx >= 0
+          ? (doneIdx + 1) % BASE_PROGRAM_DAYS.length
+          : ((settings.cycleDayIndex ?? 0) + 1) % BASE_PROGRAM_DAYS.length;
+      await batmanDb.settings.put({ ...settings, cycleDayIndex: nextIdx });
+    }
     await runAutoBackup();
     await loadAll();
     showToast("Pemulihan aktif hari ini dicatat.");
@@ -235,12 +253,14 @@ export function App() {
               permanentSwaps={permanentSwaps}
               sessions={sessions}
               setLogs={setLogs}
+              measurements={measurements}
               checkIns={checkIns}
               onStartWorkout={(id, dateIso) => {
                 setActiveWorkoutDate(dateIso);
                 setActiveWorkoutDayId(id);
               }}
               onOpenCustomLog={(defaultDayId) => setCustomLogState({ open: true, defaultDayId })}
+              onUpdateSettings={handleUpdateSettings}
               onSaveCheckIn={handleSaveCheckIn}
               onCompleteRecovery={handleCompleteRecovery}
             />
@@ -251,12 +271,10 @@ export function App() {
               permanentSwaps={permanentSwaps}
               onUpdateSettings={handleUpdateSettings}
               onSaveSwap={handleSaveSwap}
-              onOpenPoseLab={() => {
-                window.location.hash = "#/pose-lab";
-                setPoseLabOpen(true);
-              }}
+              onOpenPoseLab={() => setActiveTab("studio")}
             />
           )}
+          {activeTab === "studio" && <StudioScreen settings={settings} />}
           {activeTab === "progress" && (
             <ProgressScreen
               settings={settings}

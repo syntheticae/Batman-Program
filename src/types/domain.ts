@@ -73,6 +73,8 @@ export interface AppSettings {
   profile: UserProfile;
   proteinPresets: ProteinPreset[];
   activeBlock: "fondasi" | "progresi" | "deload";
+  scheduleMode?: "calendar" | "cycle";
+  cycleDayIndex?: number;
   lastBackupAt?: string;
 }
 

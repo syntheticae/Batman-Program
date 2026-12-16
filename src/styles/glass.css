@@ -69,8 +69,8 @@
 /* Recessed solid segmented control track (Fondasi/Progresi/Deload, 4M/12M/Semua, etc.) */
 .segmented-track {
   display: grid;
-  padding: 4px;
-  border-radius: 16px;
+  padding: 3px;
+  border-radius: 14px;
   background: linear-gradient(180deg, #101013 0%, #17171c 100%);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
@@ -82,8 +82,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  padding: 9px 10px;
+  border-radius: 11px;
+  padding: 7px 10px;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: rgba(255, 255, 255, 0.5);
@@ -137,28 +137,28 @@
   background: linear-gradient(180deg, #1c1c21 0%, #121215 100%);
 }
 
-/* Primary action button: Solid sculpted pearl-titanium squircle */
+/* Primary action button: Sleek sculpted pearl-titanium squircle (44px Apple HIG) */
 .glass-btn-primary {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 0 22px;
-  border-radius: 18px;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
   font-weight: 600;
-  font-size: 14.5px;
+  font-size: 13.5px;
   letter-spacing: 0.005em;
   white-space: nowrap;
   color: #09090b;
   background: linear-gradient(180deg, #ffffff 0%, #ecedf1 56%, #d5d7df 100%);
   border: 1px solid rgba(255, 255, 255, 0.4);
   box-shadow:
-    0 14px 28px -8px rgba(0, 0, 0, 0.9),
-    0 4px 16px -4px rgba(255, 255, 255, 0.14),
+    0 12px 24px -8px rgba(0, 0, 0, 0.9),
+    0 3px 14px -4px rgba(255, 255, 255, 0.14),
     inset 0 1.5px 0 #ffffff,
-    inset 0 -2px 3px rgba(0, 0, 0, 0.16);
+    inset 0 -2px 3px rgba(0, 0, 0, 0.15);
   transition: transform 170ms var(--spring), opacity 160ms ease, filter 160ms ease;
 }
 
@@ -172,16 +172,16 @@
   cursor: not-allowed;
 }
 
-/* Secondary solid machined obsidian button (Mobilitas, Pose Lab, Sheet secondary) */
+/* Secondary solid machined obsidian button (44px sleek height) */
 .glass-btn-quiet {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 52px;
-  padding: 0 18px;
-  border-radius: 18px;
-  font-size: 14px;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.005em;
   white-space: nowrap;
@@ -189,7 +189,7 @@
   background: linear-gradient(180deg, #232329 0%, #151519 100%);
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    0 12px 24px -8px rgba(0, 0, 0, 0.88),
+    0 10px 20px -8px rgba(0, 0, 0, 0.88),
     inset 0 1px 0 rgba(255, 255, 255, 0.17),
     inset 0 -1.5px 2px rgba(0, 0, 0, 0.55);
   transition: transform 170ms var(--spring), background 160ms ease;
@@ -200,18 +200,18 @@
   background: linear-gradient(180deg, #1b1b20 0%, #111114 100%);
 }
 
-/* Floating Icon-Only Liquid Glass Bottom Tab Bar with sliding lens */
+/* Floating 5-Icon Liquid Glass Bottom Tab Bar with sliding lens */
 .glass-tabbar {
   position: fixed;
   z-index: 40;
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--bottom-inset);
-  width: min(264px, calc(100vw - 48px));
+  width: min(312px, calc(100vw - 32px));
   padding: 5px;
   border-radius: 999px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .glass-tab-lens {
@@ -219,7 +219,7 @@
   top: 5px;
   bottom: 5px;
   left: 5px;
-  width: calc((100% - 10px) / 4);
+  width: calc((100% - 10px) / 5);
   border-radius: 999px;
   background:
     radial-gradient(ellipse at 32% 0%, rgba(255, 255, 255, 0.42), transparent 65%),
@@ -234,7 +234,7 @@
 .glass-tab-btn {
   position: relative;
   z-index: 1;
-  height: 46px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;

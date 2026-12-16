@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeftRight, Check, Info, SkipForward, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Check, Flame, Info, SkipForward, X } from "lucide-react";
 import type {
   AppSettings,
   DiscomfortLevel,
@@ -27,6 +27,14 @@ import {
 import { ExerciseStage3D } from "@/components/three/ExerciseStage3D";
 import { ExerciseSwapSheet } from "@/components/ExerciseSwapSheet";
 import { GlassSheet } from "@/components/GlassSheet";
+import { PlateStackDiagram } from "@/components/PlateStackDiagram";
+
+const WARMUP_STEPS = [
+  "Putar bahu & arm circles (30 dtk)",
+  "Tarik skapula / band pull-apart (15×)",
+  "Putar pergelangan & siku (20 dtk)",
+  "1 set pemanasan ringan 50% beban",
+];
 
 interface WorkoutScreenProps {
   dayId: string;
@@ -86,6 +94,9 @@ export function WorkoutScreen({
   const [swapRecords, setSwapRecords] = useState<ExerciseSwap[]>([]);
   const [swapOpen, setSwapOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [warmupOpen, setWarmupOpen] = useState(false);
+  const [warmupDone, setWarmupDone] = useState<boolean[]>([false, false, false, false]);
+  const [warmupDismissed, setWarmupDismissed] = useState(false);
 
   const currentSlot = day.slots[slotIndex] ?? day.slots[0];
   const currentExerciseId = resolveSlotExerciseId(
@@ -376,12 +387,71 @@ export function WorkoutScreen({
         </div>
       </div>
 
-      {/* Full-bleed borderless sculpted 3D stage (Ref #1 hero proportion) */}
+      {/* 2-Minute Pre-Set Shoulder Warm-up Trigger (auto hides once dismissed or first set logged) */}
+      {!warmupDismissed && loggedSets.length === 0 && (
+        <div className="pt-1.5">
+          {!warmupOpen ? (
+            <button
+              type="button"
+              onClick={() => setWarmupOpen(true)}
+              className="pill-machined flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-xs text-white/85"
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Flame size={13} className="text-white/70" />
+                <span>Pemanasan bahu 2 menit</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-white/45">
+                {warmupDone.filter(Boolean).length}/4
+              </span>
+            </button>
+          ) : (
+            <div className="surface-ghost space-y-2 rounded-2xl p-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white">Pemanasan Sendi (2 mnt)</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWarmupOpen(false);
+                    setWarmupDismissed(true);
+                  }}
+                  className="text-[11px] text-white/55 hover:text-white"
+                >
+                  Selesai
+                </button>
+              </div>
+              {WARMUP_STEPS.map((txt, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() =>
+                    setWarmupDone((prev) => prev.map((v, j) => (j === idx ? !v : v)))
+                  }
+                  className="flex w-full items-center gap-2.5 text-left"
+                >
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                      warmupDone[idx] ? "bg-white text-black" : "bg-white/12 text-transparent"
+                    }`}
+                  >
+                    <Check size={10} strokeWidth={3} />
+                  </span>
+                  <span className={warmupDone[idx] ? "text-white/40 line-through" : "text-white/80"}>
+                    {txt}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Full-bleed borderless sculpted 3D stage with synced Tempo Pacer */}
       <div className="-mt-1">
         <ExerciseStage3D
           posePresetId={exercise.posePresetId}
           primaryMuscles={exercise.primaryMuscles}
           secondaryMuscles={exercise.secondaryMuscles}
+          tempoText={exercise.tempo}
           propOverride={
             activeMode === "short_barbell"
               ? "short_barbell"
@@ -389,7 +459,7 @@ export function WorkoutScreen({
                 ? "none"
                 : undefined
           }
-          height={335}
+          height={298}
         />
       </div>
 
@@ -443,15 +513,22 @@ export function WorkoutScreen({
           )}
         </div>
 
-        {/* 1-line telemetry subtitle (includes live last-session vs target cue) */}
-        <div className="truncate text-xs tabular-nums text-white/50">
-          {activeMode === "bodyweight"
-            ? `${exercise.repRange[0]}–${exercise.repRange[1]} rep · Tempo ${exercise.tempo}`
-            : `Plat ${formatWeightId(currentStep.plateKg)} (${currentStep.recipeText}) · Handle ${formatWeightId(currentStep.handleKg)}`}
-          {prevSetsForExercise[0]
-            ? ` · Lalu ${formatWeightId(prevSetsForExercise[0].totalKg)}×${prevSetsForExercise[0].reps}`
-            : ""}
-        </div>
+        {/* Visual Plate Loading Diagram (for adjustable/fixed dumbbell & 40 cm bar) */}
+        {activeMode !== "bodyweight" ? (
+          <div className="space-y-1">
+            <PlateStackDiagram step={currentStep} compact />
+            {prevSetsForExercise[0] && (
+              <div className="truncate text-[11px] tabular-nums text-white/45">
+                Sesi lalu: {formatWeightId(prevSetsForExercise[0].totalKg)} × {prevSetsForExercise[0].reps} rep · Target {advice.targetReps[0]} rep
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="truncate text-xs tabular-nums text-white/50">
+            {exercise.repRange[0]}–{exercise.repRange[1]} rep · Tempo {exercise.tempo}
+            {prevSetsForExercise[0] ? ` · Lalu ${prevSetsForExercise[0].reps} rep` : ""}
+          </div>
+        )}
 
         {restLeft > 0 ? (
           <div className="flex items-center justify-between gap-4 py-2">
