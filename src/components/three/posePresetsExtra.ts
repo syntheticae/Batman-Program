@@ -77,10 +77,10 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
     cycleSec: 3.6,
     defaultAzimuth: 0.9,
     defaultPolar: 1.15,
-    targetY: 0.40,
+    targetY: 0.34,
     camDist: 3.6,
     start: {
-      hipsPos: [0, 0.16, 0.06],
+      hipsPos: [0, 0.07, 0.06],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],
@@ -92,7 +92,7 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rForearm: [-1.6, 0, 0],
     },
     peak: {
-      hipsPos: [0, 0.16, 0.06],
+      hipsPos: [0, 0.07, 0.06],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],
@@ -121,7 +121,7 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rShin: [0.35, 0, 0],
     },
     peak: {
-      hipsPos: [0, 1.42, 0.02],
+      hipsPos: [0, 1.5, 0.02],
       chestRot: [-0.15, 0, 0],
       lUpperArm: [-0.95, 0, 0.85],
       rUpperArm: [-0.95, 0, -0.85],
@@ -148,7 +148,7 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rShin: [0.35, 0, 0],
     },
     peak: {
-      hipsPos: [0, 1.43, 0.02],
+      hipsPos: [0, 1.5, 0.02],
       chestRot: [-0.15, 0, 0],
       lUpperArm: [-0.65, 0, 0.25],
       rUpperArm: [-0.65, 0, -0.25],
@@ -163,10 +163,10 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
     cycleSec: 4.0,
     defaultAzimuth: 1.35,
     defaultPolar: 1.18,
-    targetY: 0.40,
+    targetY: 0.34,
     camDist: 3.6,
     start: {
-      hipsPos: [0, 0.16, 0.2],
+      hipsPos: [0, 0.07, 0.2],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],
@@ -178,7 +178,7 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rForearm: [-0.3, 0, 0],
     },
     peak: {
-      hipsPos: [0, 0.16, 0.06],
+      hipsPos: [0, 0.07, 0.06],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],
@@ -394,9 +394,9 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
     cycleSec: 3.4,
     defaultAzimuth: 0.7,
     defaultPolar: 0.85,
-    targetY: 0.25,
+    targetY: 0.20,
     start: {
-      hipsPos: [0, 0.16, 0],
+      hipsPos: [0, 0.08, 0],
       hipsRot: [1.55, 0, 0],
       lUpperArm: [-1.45, 0, 0.15],
       rUpperArm: [-1.45, 0, -0.15],
@@ -404,7 +404,7 @@ export const POSE_SEQUENCES_SECONDARY: Record<string, PoseSequence> = {
       rForearm: [-0.2, 0, 0],
     },
     peak: {
-      hipsPos: [0, 0.16, 0],
+      hipsPos: [0, 0.08, 0],
       hipsRot: [1.55, 0, 0],
       lUpperArm: [-1.45, 0, 1.45],
       rUpperArm: [-1.45, 0, -1.45],

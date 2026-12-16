@@ -32,32 +32,36 @@ export function MonochromeChart({
   const span = Math.max(max - min, 0.5);
 
   const W = 320;
-  const H = 88;
+  const H = 68;
   const toX = (i: number) =>
-    points.length <= 1 ? W / 2 : 10 + (i / (points.length - 1)) * (W - 20);
-  const toY = (v: number) => H - 10 - ((v - min) / span) * (H - 20);
+    points.length <= 1 ? W / 2 : 8 + (i / (points.length - 1)) * (W - 16);
+  const toY = (v: number) => H - 8 - ((v - min) / span) * (H - 16);
 
-  const polyline = points.map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`).join(" ");
+  const polyline = points
+    .map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`)
+    .join(" ");
   const avgLine = points
     .filter((p) => p.avg !== undefined)
     .map((p, i) => `${toX(i).toFixed(1)},${toY(p.avg!).toFixed(1)}`)
     .join(" ");
 
   return (
-    <div className="liquid-glass rounded-[22px] p-4 space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <div>
-          <div className="text-xs font-semibold text-white">{title}</div>
-          {subtitle ? <div className="text-[10.5px] text-white/50">{subtitle}</div> : null}
+    <div className="hairline-b py-4 space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium text-white">{title}</div>
+          {subtitle ? (
+            <div className="truncate text-[11px] text-white/45">{subtitle}</div>
+          ) : null}
         </div>
-        <div className="text-right">
-          <div className="font-serif-hero tabular-nums text-[26px] leading-none text-white">
+        <div className="shrink-0 text-right">
+          <div className="font-serif-hero tabular-nums whitespace-nowrap text-[28px] leading-none text-white">
             {latest ? `${String(latest.value).replace(".", ",")} ${unit}` : "—"}
           </div>
           {points.length >= 2 && (
-            <div className="text-[10.5px] tabular-nums text-white/55">
+            <div className="text-[10.5px] tabular-nums text-white/45">
               {delta > 0 ? "+" : ""}
-              {String(delta).replace(".", ",")} {unit} sejak awal
+              {String(delta).replace(".", ",")} {unit}
             </div>
           )}
         </div>
@@ -67,19 +71,19 @@ export function MonochromeChart({
         {targetValue !== undefined && (
           <>
             <line
-              x1={6}
-              x2={W - 6}
+              x1={4}
+              x2={W - 4}
               y1={toY(targetValue)}
               y2={toY(targetValue)}
-              stroke="rgba(255,255,255,0.34)"
-              strokeDasharray="4 4"
+              stroke="rgba(255,255,255,0.28)"
+              strokeDasharray="3 4"
               strokeWidth={1}
             />
             <text
-              x={W - 8}
+              x={W - 4}
               y={toY(targetValue) - 4}
               textAnchor="end"
-              fill="rgba(255,255,255,0.55)"
+              fill="rgba(255,255,255,0.45)"
               fontSize="9"
             >
               {targetLabel ?? `Target ${targetValue}`}
@@ -90,8 +94,8 @@ export function MonochromeChart({
         {points.length >= 2 && (
           <polyline
             fill="none"
-            stroke="rgba(255,255,255,0.9)"
-            strokeWidth={2}
+            stroke="#ffffff"
+            strokeWidth={1.8}
             strokeLinecap="round"
             strokeLinejoin="round"
             points={polyline}
@@ -101,8 +105,8 @@ export function MonochromeChart({
         {avgLine && points.length >= 2 && (
           <polyline
             fill="none"
-            stroke="rgba(255,255,255,0.42)"
-            strokeWidth={1.3}
+            stroke="rgba(255,255,255,0.38)"
+            strokeWidth={1.2}
             strokeDasharray="3 3"
             points={avgLine}
           />
@@ -113,11 +117,45 @@ export function MonochromeChart({
             key={`${p.date}-${i}`}
             cx={toX(i)}
             cy={toY(p.value)}
-            r={i === points.length - 1 ? 3.8 : 2.3}
-            fill={i === points.length - 1 ? "#ffffff" : "rgba(255,255,255,0.55)"}
+            r={i === points.length - 1 ? 3.5 : 2}
+            fill={i === points.length - 1 ? "#ffffff" : "rgba(255,255,255,0.45)"}
           />
         ))}
       </svg>
+    </div>
+  );
+}
+
+/** Dot-matrix technical progress bar inspired by Reference #2 */
+export function DotMatrixBar({
+  label,
+  value,
+  max,
+}: {
+  label: string;
+  value: number;
+  max: number;
+}) {
+  const dots = 16;
+  const filled = Math.round(Math.min(1, value / Math.max(max, 1)) * dots);
+  return (
+    <div className="flex items-center justify-between gap-3 py-1.5 text-xs">
+      <span className="truncate text-white/75">{label}</span>
+      <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex gap-1" aria-hidden="true">
+          {Array.from({ length: dots }).map((_, i) => (
+            <span
+              key={i}
+              className={`h-1.5 w-1.5 rounded-[1px] ${
+                i < filled ? "bg-white" : "bg-white/14"
+              }`}
+            />
+          ))}
+        </div>
+        <span className="w-10 text-right tabular-nums text-[11px] text-white/55">
+          {value} set
+        </span>
+      </div>
     </div>
   );
 }
@@ -133,7 +171,7 @@ export function MonochromeHeatmap({ sessionDates, setCountsByDate }: HeatmapProp
   const month = today.getMonth();
   const firstDay = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const startOffset = (firstDay.getDay() + 6) % 7; // Mon = 0
+  const startOffset = (firstDay.getDay() + 6) % 7;
   const monthName = firstDay.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
   const activeSet = new Set(sessionDates);
 
@@ -143,18 +181,13 @@ export function MonochromeHeatmap({ sessionDates, setCountsByDate }: HeatmapProp
   ];
 
   return (
-    <div className="liquid-glass rounded-[22px] p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-xs font-semibold capitalize text-white">{monthName}</div>
-          <div className="text-[10.5px] text-white/50">Konsistensi latihan (monokrom)</div>
-        </div>
-        <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-[11px] tabular-nums text-white/75">
-          {sessionDates.length} sesi total
-        </span>
+    <div className="pt-4 space-y-3">
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm font-medium capitalize text-white">{monthName}</span>
+        <span className="text-xs tabular-nums text-white/45">{sessionDates.length} sesi</span>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] text-white/40">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] text-white/35">
         {["S", "S", "R", "K", "J", "S", "M"].map((d, i) => (
           <div key={i}>{d}</div>
         ))}
@@ -168,7 +201,7 @@ export function MonochromeHeatmap({ sessionDates, setCountsByDate }: HeatmapProp
               ? "bg-white text-black font-bold"
               : hasSession || count > 0
                 ? "bg-white/45 text-white font-semibold"
-                : "bg-white/[0.06] text-white/45 border border-white/10";
+                : "bg-white/[0.045] text-white/35";
           return (
             <div
               key={iso}

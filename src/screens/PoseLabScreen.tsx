@@ -18,47 +18,42 @@ export function PoseLabScreen({ onBack }: PoseLabScreenProps) {
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="liquid-glass-subtle flex h-10 w-10 items-center justify-center rounded-full"
+          className="glass-circle h-10 w-10 shrink-0 text-white"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={17} />
         </button>
-        <div>
-          <div className="text-[11px] uppercase tracking-[0.18em] text-white/50">
-            Pose Lab · 3D Inspector
-          </div>
-          <h1 className="font-serif-hero text-[26px] leading-none">{active.name}</h1>
-        </div>
+        <h1 className="font-serif-hero truncate text-[28px] leading-none text-white">
+          {active.name}
+        </h1>
       </div>
 
       <ExerciseStage3D
         posePresetId={active.posePresetId}
         primaryMuscles={active.primaryMuscles}
         secondaryMuscles={active.secondaryMuscles}
-        height={290}
-        label={active.tempo}
+        height={350}
       />
 
-      <div className="liquid-glass rounded-3xl p-4 space-y-2 text-xs text-white/75">
-        <div className="font-semibold text-white">Panduan Form</div>
+      <div className="space-y-1 text-xs text-white/65">
         {active.cues.map((c, idx) => (
           <div key={idx}>• {c}</div>
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="space-y-0.5 pt-2">
         {EXERCISES.map((ex) => (
           <button
             key={ex.id}
             type="button"
             onClick={() => setSelectedId(ex.id)}
-            className={`rounded-2xl border px-3 py-2.5 text-left text-xs transition ${
+            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition focus:outline-none ${
               ex.id === active.id
-                ? "border-white bg-white/15 font-semibold text-white"
-                : "border-white/10 bg-white/[0.03] text-white/65"
+                ? "surface-ghost-strong font-semibold text-white"
+                : "hairline-b rounded-none text-white/55 hover:text-white/85"
             }`}
           >
-            <div>{ex.name}</div>
-            <div className="mt-0.5 text-[10px] text-white/40">{ex.posePresetId}</div>
+            <span className="truncate">{ex.name}</span>
+            <span className="shrink-0 text-[10.5px] text-white/35">{ex.posePresetId}</span>
           </button>
         ))}
       </div>

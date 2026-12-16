@@ -15,7 +15,9 @@ const POSES: { id: PhotoPose; label: string }[] = [
   { id: "belakang", label: "Belakang" },
 ];
 
-async function compressImageDataUrl(rawUrl: string): Promise<{ dataUrl: string; thumbDataUrl: string }> {
+async function compressImageDataUrl(
+  rawUrl: string,
+): Promise<{ dataUrl: string; thumbDataUrl: string }> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -63,9 +65,7 @@ export function ProgressPhotosSection({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        void saveCaptured(reader.result);
-      }
+      if (typeof reader.result === "string") void saveCaptured(reader.result);
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -73,16 +73,14 @@ export function ProgressPhotosSection({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
         {POSES.map((p) => (
           <button
             key={p.id}
             type="button"
             onClick={() => setPose(p.id)}
-            className={`rounded-2xl border py-2 text-xs ${
-              pose === p.id
-                ? "border-white bg-white font-semibold text-black"
-                : "border-white/12 text-white/70"
+            className={`rounded-full py-2 font-medium transition ${
+              pose === p.id ? "bg-white text-black" : "text-white/55"
             }`}
           >
             {p.label}
@@ -111,26 +109,25 @@ export function ProgressPhotosSection({
       )}
 
       {posePhotos.length === 0 ? (
-        <div className="liquid-glass rounded-[22px] p-5 text-center text-xs text-white/55">
-          Belum ada foto untuk pose <span className="capitalize text-white">{pose}</span>. Ambil
-          foto di cahaya yang sama tiap Minggu pagi agar siluet bahu &amp; pinggang terbaca jelas.
+        <div className="py-10 text-center text-xs text-white/45">
+          Belum ada foto pose {pose}. Ambil tiap Minggu pagi di cahaya sama.
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-3">
           {[...posePhotos].reverse().map((ph) => (
-            <div key={ph.id} className="liquid-glass overflow-hidden rounded-2xl">
+            <div key={ph.id} className="space-y-1.5">
               <img
                 src={ph.thumbDataUrl || ph.dataUrl}
                 alt={`Foto ${ph.pose} ${ph.date}`}
-                className="h-44 w-full object-cover"
+                className="h-48 w-full rounded-2xl object-cover"
               />
-              <div className="flex items-center justify-between px-3 py-2 text-[11px] text-white/75">
+              <div className="flex items-center justify-between px-1 text-[11px] text-white/60">
                 <span className="tabular-nums">{ph.date}</span>
                 <button
                   type="button"
                   aria-label="Hapus foto"
                   onClick={() => void onDeletePhoto(ph.id)}
-                  className="text-white/45 hover:text-white"
+                  className="text-white/40 hover:text-white"
                 >
                   <Trash2 size={13} />
                 </button>

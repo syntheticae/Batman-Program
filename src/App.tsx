@@ -32,6 +32,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<PrimaryTab>("today");
   const [activeWorkoutDayId, setActiveWorkoutDayId] = useState<string | null>(null);
   const [poseLabOpen, setPoseLabOpen] = useState(() => window.location.hash === "#/pose-lab");
+  const [onboardingPreview, setOnboardingPreview] = useState(
+    () => window.location.hash === "#/onboarding",
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -61,7 +64,10 @@ export function App() {
 
   useEffect(() => {
     void loadAll();
-    const onHash = () => setPoseLabOpen(window.location.hash === "#/pose-lab");
+    const onHash = () => {
+      setPoseLabOpen(window.location.hash === "#/pose-lab");
+      setOnboardingPreview(window.location.hash === "#/onboarding");
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [loadAll]);
@@ -174,8 +180,17 @@ export function App() {
             setPoseLabOpen(false);
           }}
         />
-      ) : !settings.onboarded ? (
-        <OnboardingScreen settings={settings} onComplete={handleCompleteOnboarding} />
+      ) : !settings.onboarded || onboardingPreview ? (
+        <OnboardingScreen
+          settings={settings}
+          onComplete={async (next, chest) => {
+            await handleCompleteOnboarding(next, chest);
+            if (onboardingPreview) {
+              window.location.hash = "";
+              setOnboardingPreview(false);
+            }
+          }}
+        />
       ) : activeWorkoutDayId ? (
         <WorkoutScreen
           dayId={activeWorkoutDayId}
@@ -243,7 +258,7 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="liquid-glass fixed top-[var(--top-inset)] left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl"
+          className="glass-floating fixed top-[var(--top-inset)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium text-white"
         >
           {toast}
         </div>

@@ -13,8 +13,8 @@ export function PhotoCompareSlider({
   const [pos, setPos] = useState(50);
 
   return (
-    <div className="liquid-glass rounded-[22px] p-3.5 space-y-2">
-      <div className="flex items-center justify-between text-xs text-white/75">
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-xs text-white/55">
         <span>Perbandingan · {before.date}</span>
         <span>{after.date}</span>
       </div>
@@ -126,7 +126,7 @@ export function SelfieOverlayCameraModal({
         <button
           type="button"
           onClick={onClose}
-          className="liquid-glass-subtle flex h-9 w-9 items-center justify-center rounded-full"
+          className="glass-circle h-9 w-9 text-white"
         >
           <X size={18} />
         </button>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import type { MuscleGroup } from "@/types/domain";
 import { AnatomyRig, type RigPropType } from "./AnatomyRig";
+import { SculptedAthleteRig } from "./SculptedAthleteRig";
 import { applyPoseFrame } from "./poseSequences";
 import { POSE_SEQUENCES } from "./posePresetsExtra";
 
@@ -13,33 +14,15 @@ interface ExerciseStage3DProps {
   height?: number;
   compact?: boolean;
   propOverride?: RigPropType;
-  label?: string;
 }
-
-const MUSCLE_LABEL_ID: Record<MuscleGroup, string> = {
-  deltoid_ant: "Delt Depan",
-  deltoid_lat: "Delt Samping",
-  deltoid_post: "Delt Belakang",
-  biceps: "Bisep",
-  brachialis: "Brachialis",
-  triceps: "Trisep",
-  lats: "Lat (Sayap)",
-  upper_back: "Punggung Atas",
-  chest: "Dada",
-  quads: "Paha Depan",
-  hamstrings: "Paha Belakang",
-  glutes: "Bokong",
-  core: "Core",
-};
 
 export function ExerciseStage3D({
   posePresetId,
   primaryMuscles,
   secondaryMuscles,
-  height = 240,
+  height = 320,
   compact = false,
   propOverride,
-  label,
 }: ExerciseStage3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const seq = useMemo(
@@ -55,7 +38,6 @@ export function ExerciseStage3D({
   const [playing, setPlaying] = useState(true);
   const [slowMo, setSlowMo] = useState(false);
   const [staticPhase, setStaticPhase] = useState<0 | 1>(1);
-  const [phaseLabel, setPhaseLabel] = useState("Kontraksi");
   const [webglFallback, setWebglFallback] = useState(false);
 
   const stateRef = useRef({
@@ -97,85 +79,96 @@ export function ExerciseStage3D({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       setWebglFallback(true);
       return;
     }
 
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+
     const scene = new THREE.Scene();
-    const w = Math.max(el.clientWidth, 280);
+    const w = Math.max(el.clientWidth, 320);
     const h = height;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
     el.innerHTML = "";
     el.appendChild(renderer.domElement);
 
-    const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 20);
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 20);
 
-    // Monochrome 3-point studio lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    // Sculptural 3-point monochrome studio lighting (Ref #1 + Ref #2)
+    scene.add(new THREE.HemisphereLight(0xf5f5f7, 0x0b0b0d, 0.65));
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(2.4, 3.8, 3.2);
+    keyLight.position.set(1.8, 3.8, 3.2);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xe5e5ea, 1.9);
-    rimLight.position.set(-2.8, 2.2, -2.5);
-    scene.add(rimLight);
+    const rimLeft = new THREE.DirectionalLight(0xd8d8e0, 2.0);
+    rimLeft.position.set(-3.2, 2.4, -2.2);
+    scene.add(rimLeft);
+    const rimRight = new THREE.DirectionalLight(0xd8d8e0, 1.4);
+    rimRight.position.set(3.0, 1.6, -2.4);
+    scene.add(rimRight);
 
-    const rig = new AnatomyRig();
-    const rings = rig.createFloorRings();
-    scene.add(rings);
-    scene.add(rig.joints.root);
+    let activeSculpted: SculptedAthleteRig | null = null;
+    let fallbackRig: AnatomyRig | null = null;
+    let disposed = false;
+
+    SculptedAthleteRig.create()
+      .then((rig) => {
+        if (disposed) {
+          rig.dispose();
+          return;
+        }
+        activeSculpted = rig;
+        scene.add(rig.createFloorStage());
+        scene.add(rig.root);
+      })
+      .catch(() => {
+        if (disposed) return;
+        fallbackRig = new AnatomyRig();
+        scene.add(fallbackRig.createFloorRings());
+        scene.add(fallbackRig.joints.root);
+      });
 
     let rafId = 0;
     let simTime = 0;
     let lastTs = performance.now();
-    let lastPhaseText = "";
 
     const renderFrame = (ts: number) => {
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
-
       const s = stateRef.current;
       let t01: number = s.staticPhase;
-      let labelText = s.staticPhase ? "Puncak" : "Awal";
 
       if (!s.reducedMotion) {
-        if (s.playing) {
-          simTime += dt * (s.slowMo ? 0.5 : 1);
-        }
-        const cycle = effectiveSeq.cycleSec;
-        const p = (simTime % cycle) / cycle;
+        if (s.playing) simTime += dt * (s.slowMo ? 0.5 : 1);
+        const p = (simTime % effectiveSeq.cycleSec) / effectiveSeq.cycleSec;
         if (effectiveSeq.circleMode) {
           t01 = p;
-          labelText = "Putaran";
         } else if (p < 0.35) {
-          const u = p / 0.35;
-          t01 = 0.5 - 0.5 * Math.cos(Math.PI * u);
-          labelText = "Angkat";
+          t01 = 0.5 - 0.5 * Math.cos(Math.PI * (p / 0.35));
         } else if (p < 0.5) {
           t01 = 1;
-          labelText = "Tahan";
         } else {
-          const u = (p - 0.5) / 0.5;
-          t01 = 0.5 + 0.5 * Math.cos(Math.PI * u);
-          labelText = "Turun terkendali";
+          t01 = 0.5 + 0.5 * Math.cos(Math.PI * ((p - 0.5) / 0.5));
         }
       }
 
-      if (labelText !== lastPhaseText) {
-        lastPhaseText = labelText;
-        setPhaseLabel(labelText);
+      const pulse = effectiveSeq.circleMode ? 0.72 : t01;
+      if (activeSculpted) {
+        activeSculpted.applyPose(effectiveSeq, t01);
+        activeSculpted.setHighlightedMuscles(primaryMuscles, secondaryMuscles, pulse);
+      } else if (fallbackRig) {
+        applyPoseFrame(fallbackRig, effectiveSeq, t01);
+        fallbackRig.setHighlightedMuscles(primaryMuscles, secondaryMuscles, pulse);
       }
 
-      applyPoseFrame(rig, effectiveSeq, t01);
-      rig.setHighlightedMuscles(
-        primaryMuscles,
-        secondaryMuscles,
-        effectiveSeq.circleMode ? 0.7 : t01,
-      );
-
-      const dist = effectiveSeq.camDist ?? (compact ? 3.05 : 3.25);
+      const dist = effectiveSeq.camDist ?? (compact ? 3.2 : 3.35);
       camera.position.set(
         dist * Math.sin(s.polar) * Math.sin(s.azimuth),
         effectiveSeq.targetY + dist * Math.cos(s.polar),
@@ -190,7 +183,7 @@ export function ExerciseStage3D({
 
     const onResize = () => {
       if (!el) return;
-      const nw = Math.max(el.clientWidth, 280);
+      const nw = Math.max(el.clientWidth, 320);
       camera.aspect = nw / h;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, h);
@@ -198,25 +191,25 @@ export function ExerciseStage3D({
     window.addEventListener("resize", onResize);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
-      rig.dispose();
+      activeSculpted?.dispose();
+      fallbackRig?.dispose();
       renderer.dispose();
     };
   }, [effectiveSeq, primaryMuscles, secondaryMuscles, height, compact]);
 
-  // Pointer drag orbit
   const dragRef = useRef<{ x: number; y: number } | null>(null);
 
   return (
-    <div className="liquid-glass relative overflow-hidden rounded-[24px]">
+    <div className="relative -mx-5 overflow-hidden bg-[radial-gradient(65%_55%_at_50%_46%,rgba(255,255,255,0.08),transparent_72%)]">
       {webglFallback ? (
         <div
           style={{ height }}
-          className="flex flex-col items-center justify-center gap-2 px-6 text-center text-xs text-white/60"
+          className="flex items-center justify-center text-xs text-white/45"
         >
-          <span className="font-serif-hero text-xl text-white">Pratinjau 3D</span>
-          <span>Otot target: {primaryMuscles.map((m) => MUSCLE_LABEL_ID[m]).join(", ")}</span>
+          Pratinjau 3D tidak tersedia
         </div>
       ) : (
         <div
@@ -243,77 +236,52 @@ export function ExerciseStage3D({
         />
       )}
 
-      <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-start justify-between gap-2">
-        <div className="liquid-glass-subtle shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10.5px] font-medium text-white/85">
-          {compact && label ? label : `${label ? `${label} · ` : ""}${phaseLabel}`}
-        </div>
-        <div className="flex flex-wrap justify-end gap-1">
-          {primaryMuscles.slice(0, 2).map((m) => (
-            <span
-              key={m}
-              className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-black"
-            >
-              {MUSCLE_LABEL_ID[m]}
-            </span>
-          ))}
-        </div>
-      </div>
+      {/* Seamless dark gradient fade into #000000 canvas */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-black to-transparent"
+      />
 
       {!compact && (
-        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+        <div className="absolute bottom-3 right-5 flex items-center gap-1.5">
           {reducedMotion ? (
-            <div className="flex gap-1.5">
-              {([0, 1] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setStaticPhase(p)}
-                  className={`rounded-full border px-3 py-1 text-[11px] ${
-                    staticPhase === p
-                      ? "border-white bg-white text-black font-semibold"
-                      : "border-white/20 bg-black/50 text-white/80"
-                  }`}
-                >
-                  {p === 0 ? "Pose Awal" : "Pose Puncak"}
-                </button>
-              ))}
-            </div>
+            ([0, 1] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setStaticPhase(p)}
+                className={`rounded-full px-2.5 py-1 text-[11px] ${
+                  staticPhase === p
+                    ? "bg-white font-semibold text-black"
+                    : "bg-white/10 text-white/75"
+                }`}
+              >
+                {p === 0 ? "Awal" : "Puncak"}
+              </button>
+            ))
           ) : (
-            <div className="flex gap-1.5">
+            <>
               <button
                 type="button"
                 aria-label={playing ? "Jeda animasi" : "Putar animasi"}
                 onClick={() => setPlaying((v) => !v)}
-                className="liquid-glass-subtle flex h-8 w-8 items-center justify-center rounded-full text-white"
+                className="glass-circle h-8 w-8 text-white/80"
               >
-                {playing ? <Pause size={13} /> : <Play size={13} />}
+                {playing ? <Pause size={12} /> : <Play size={12} />}
               </button>
               <button
                 type="button"
                 onClick={() => setSlowMo((v) => !v)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] tabular-nums ${
+                className={`h-8 rounded-full px-2.5 text-[11px] tabular-nums transition ${
                   slowMo
-                    ? "border-white bg-white text-black font-semibold"
-                    : "border-white/20 bg-black/40 text-white/80"
+                    ? "bg-white font-semibold text-black"
+                    : "bg-white/10 text-white/75 backdrop-blur-md"
                 }`}
               >
                 0,5×
               </button>
-            </div>
+            </>
           )}
-
-          <button
-            type="button"
-            aria-label="Reset kamera"
-            onClick={() => {
-              stateRef.current.azimuth = effectiveSeq.defaultAzimuth;
-              stateRef.current.polar = effectiveSeq.defaultPolar;
-            }}
-            className="liquid-glass-subtle flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] text-white/75"
-          >
-            <RotateCcw size={12} />
-            <span>Putar ulang</span>
-          </button>
         </div>
       )}
     </div>

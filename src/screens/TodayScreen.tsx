@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Activity, AlertCircle, Check, Play, Plus, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, Play, Plus } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -9,7 +9,11 @@ import type {
   SetLog,
 } from "@/types/domain";
 import { EXERCISES_BY_ID } from "@/data/exercises";
-import { getProgramDayWithBlock, getTodayProgramDayId, resolveSlotExerciseId } from "@/data/program";
+import {
+  getProgramDayWithBlock,
+  getTodayProgramDayId,
+  resolveSlotExerciseId,
+} from "@/data/program";
 import { computeProteinTotal, computeReadinessScore } from "@/lib/engine/metrics";
 import { detectDeloadTrigger } from "@/lib/engine/progression";
 import { ExerciseStage3D } from "@/components/three/ExerciseStage3D";
@@ -27,6 +31,22 @@ interface TodayScreenProps {
   onCompleteRecovery: (dayId: string, note: string) => Promise<void>;
 }
 
+const MUSCLE_SHORT: Record<MuscleGroup, string> = {
+  deltoid_ant: "Delt depan",
+  deltoid_lat: "Delt samping",
+  deltoid_post: "Delt belakang",
+  biceps: "Bisep",
+  brachialis: "Brachialis",
+  triceps: "Trisep",
+  lats: "Lat",
+  upper_back: "Punggung",
+  chest: "Dada",
+  quads: "Paha depan",
+  hamstrings: "Paha belakang",
+  glutes: "Bokong",
+  core: "Core",
+};
+
 export function TodayScreen({
   settings,
   permanentSwaps,
@@ -39,6 +59,7 @@ export function TodayScreen({
 }: TodayScreenProps) {
   const todayIso = new Date().toISOString().slice(0, 10);
   const [selectedDayId, setSelectedDayId] = useState(() => getTodayProgramDayId());
+  const [dayPickerOpen, setDayPickerOpen] = useState(false);
   const day = useMemo(
     () => getProgramDayWithBlock(selectedDayId, settings.activeBlock),
     [selectedDayId, settings.activeBlock],
@@ -66,7 +87,6 @@ export function TodayScreen({
     () => computeProteinTotal(proteinCounts, settings.proteinPresets),
     [proteinCounts, settings.proteinPresets],
   );
-
   const deloadStatus = useMemo(
     () =>
       detectDeloadTrigger({
@@ -89,7 +109,7 @@ export function TodayScreen({
     [day, permanentSwaps],
   );
 
-  const todayPrimaryMuscles = useMemo(() => {
+  const primaryMuscles = useMemo(() => {
     const set = new Set<MuscleGroup>();
     for (const item of resolvedExercises) {
       for (const m of item.exercise?.primaryMuscles ?? []) set.add(m);
@@ -97,7 +117,7 @@ export function TodayScreen({
     return Array.from(set);
   }, [resolvedExercises]);
 
-  const todaySecondaryMuscles = useMemo(() => {
+  const secondaryMuscles = useMemo(() => {
     const set = new Set<MuscleGroup>();
     for (const item of resolvedExercises) {
       for (const m of item.exercise?.secondaryMuscles ?? []) set.add(m);
@@ -105,11 +125,9 @@ export function TodayScreen({
     return Array.from(set);
   }, [resolvedExercises]);
 
-  const doneToday = sessions.some((s) => s.date === todayIso && s.dayId === day.id && s.completed);
-
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 19 ? "Selamat sore" : "Selamat malam";
+  const doneToday = sessions.some(
+    (s) => s.date === todayIso && s.dayId === day.id && s.completed,
+  );
 
   const saveCheckIn = async () => {
     await triggerHaptic("success");
@@ -135,176 +153,166 @@ export function TodayScreen({
     setCheckInOpen(false);
   };
 
+  const muscleLine = primaryMuscles
+    .slice(0, 3)
+    .map((m) => MUSCLE_SHORT[m])
+    .join(" · ");
+
   return (
-    <div className="app-scroll-shell space-y-3">
-      <header className="flex items-end justify-between gap-2">
-        <div>
-          <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
-            {greeting} · Blok {settings.activeBlock}
+    <div className="app-scroll-shell flex flex-col justify-between">
+      <div className="space-y-3">
+        {/* Clean 1-line top bar — zero eyebrows, zero borders */}
+        <header className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="font-serif-hero truncate text-[34px] leading-none text-white">
+              {day.title}
+            </h1>
+            <p className="mt-1 truncate text-xs tabular-nums text-white/45">
+              {day.shortDay} · ±{day.estMinutes} mnt · {doneToday ? "Selesai" : settings.activeBlock}
+            </p>
           </div>
-          <h1 className="font-serif-hero mt-0.5 text-[30px] leading-none text-white">
-            {day.title}
-          </h1>
-          <p className="mt-1 text-xs text-white/60">
-            {day.shortDay} · {day.focus} · ±{day.estMinutes} mnt
-          </p>
-        </div>
-        <select
-          aria-label="Pilih hari jadwal"
-          value={selectedDayId}
-          onChange={(e) => setSelectedDayId(e.target.value)}
-          className="liquid-glass-subtle rounded-full px-3 py-1.5 text-xs font-medium text-white"
-        >
-          {["sen", "sel", "rab", "kam", "jum", "sab", "min"].map((id) => (
-            <option key={id} value={id} className="bg-black text-white">
-              {id.toUpperCase()}
-            </option>
-          ))}
-        </select>
-      </header>
-
-      {deloadStatus.recommended && (
-        <div className="liquid-glass-subtle flex items-start gap-2.5 rounded-2xl border-white/30 px-3.5 py-2.5 text-xs text-white/85">
-          <AlertCircle size={16} className="mt-0.5 shrink-0 text-white" />
-          <div>
-            <span className="font-semibold text-white">Sinyal deload terdeteksi:</span>{" "}
-            {deloadStatus.reasons[0]} Pertimbangkan intensitas ringan hari ini.
-          </div>
-        </div>
-      )}
-
-      {/* Check-in & Readiness Glass Card */}
-      <button
-        type="button"
-        onClick={() => setCheckInOpen(true)}
-        className="liquid-glass flex w-full items-center justify-between rounded-[24px] p-4 text-left"
-      >
-        <div className="flex items-center gap-3.5">
-          <div className="liquid-glass-subtle flex h-12 w-12 items-center justify-center rounded-2xl">
-            <span className="font-serif-hero tabular-nums text-[26px] text-white">
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label="Pilih hari"
+              aria-expanded={dayPickerOpen}
+              onClick={() => setDayPickerOpen((v) => !v)}
+              className="surface-ghost inline-flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-medium leading-none text-white"
+            >
+              <span>{selectedDayId.toUpperCase()}</span>
+              <ChevronDown
+                size={13}
+                className={`text-white/60 transition-transform ${dayPickerOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCheckInOpen(true)}
+              aria-label="Check-in kesiapan harian"
+              className="glass-circle h-9 px-3 font-serif-hero tabular-nums text-lg text-white"
+            >
               {todayCheckIn?.readinessScore ?? readiness.score}
-            </span>
+            </button>
           </div>
-          <div>
-            <div className="text-xs font-semibold text-white">
-              Kesiapan · {readiness.label}
-            </div>
-            <div className="mt-0.5 text-[11px] tabular-nums text-white/55">
-              Langkah {(todayCheckIn?.steps ?? steps).toLocaleString("id-ID")} · Protein tambah{" "}
-              {todayCheckIn?.totalAddedProteinG ?? totalProtein} g
-            </div>
-          </div>
-        </div>
-        <div className="liquid-glass-subtle flex h-9 w-9 items-center justify-center rounded-full text-white/75">
-          <SlidersHorizontal size={15} />
-        </div>
-      </button>
+        </header>
 
-      {/* 3D Anatomical Muscle Focus */}
-      <ExerciseStage3D
-        posePresetId="idle_vtaper"
-        primaryMuscles={todayPrimaryMuscles}
-        secondaryMuscles={todaySecondaryMuscles}
-        height={195}
-        compact
-        label="Fokus otot"
-      />
-
-      {/* Today's Movement Preview */}
-      <section className="liquid-glass rounded-[24px] p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] uppercase tracking-[0.16em] text-white/50">
-            {day.isRecovery ? "Checklist Pemulihan" : "Daftar Gerakan"}
-          </span>
-          {doneToday && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] text-white">
-              <Check size={11} /> Selesai hari ini
-            </span>
-          )}
-        </div>
-
-        {day.isRecovery && day.recoveryChecklist ? (
-          <ul className="space-y-1.5 text-xs text-white/80">
-            {day.recoveryChecklist.map((line, i) => (
-              <li key={i} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
-                <Activity size={13} className="shrink-0 text-white/60" />
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="space-y-1.5">
-            {resolvedExercises.map(({ slot, exercise }, idx) => (
-              <div
-                key={`${slot.slotId}-${idx}`}
-                className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2 text-xs"
+        {dayPickerOpen && (
+          <div className="surface-ghost grid grid-cols-7 rounded-full p-1 text-[11px]">
+            {["sen", "sel", "rab", "kam", "jum", "sab", "min"].map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setSelectedDayId(id);
+                  setDayPickerOpen(false);
+                }}
+                className={`h-8 rounded-full font-medium transition ${
+                  selectedDayId === id ? "bg-white text-black" : "text-white/60"
+                }`}
               >
-                <div>
-                  <div className="font-medium text-white">{exercise.name}</div>
-                  {slot.supersetGroup && (
-                    <div className="text-[10px] text-white/45">
-                      Superset {slot.supersetGroup}
-                    </div>
-                  )}
-                </div>
-                <span className="tabular-nums text-white/70">
-                  {slot.setsOverride ?? exercise.defaultSets}×{exercise.repRange[0]}–{exercise.repRange[1]}
-                </span>
-              </div>
+                {id.toUpperCase()}
+              </button>
             ))}
           </div>
         )}
-      </section>
 
-      {/* ONE Primary Bright Glass Action */}
-      {day.isRecovery ? (
-        <div className="flex gap-2.5">
-          <button
-            type="button"
-            onClick={() => onStartWorkout(day.id)}
-            className="glass-btn-quiet flex-1"
-          >
-            Panduan mobilitas
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void onCompleteRecovery(
-                day.id,
-                `Pemulihan aktif · ${steps} langkah · +${totalProtein}g protein`,
-              )
-            }
-            className="glass-btn-primary flex-[1.4]"
-          >
-            <Check size={17} />
-            <span>Catat pemulihan</span>
-          </button>
+        {deloadStatus.recommended && (
+          <div className="truncate text-[11px] text-white/70">
+            Deload disarankan · {deloadStatus.reasons[0]}
+          </div>
+        )}
+
+        {/* Full-bleed borderless sculpted 3D hero */}
+        <ExerciseStage3D
+          posePresetId="idle_vtaper"
+          primaryMuscles={primaryMuscles}
+          secondaryMuscles={secondaryMuscles}
+          height={310}
+          compact
+        />
+
+        <div className="-mt-2 text-center text-[11px] tracking-wide text-white/45">
+          {muscleLine}
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            void triggerHaptic("medium");
-            onStartWorkout(day.id);
-          }}
-          className="glass-btn-primary w-full"
-        >
-          <Play size={16} fill="currentColor" />
-          <span>Mulai latihan</span>
-        </button>
-      )}
 
-      {/* Check-in & Protein Quick Sheet */}
+        {/* Borderless 1-line exercise rows */}
+        <section className="pt-1">
+          {day.isRecovery && day.recoveryChecklist ? (
+            day.recoveryChecklist.map((line, i) => (
+              <div
+                key={i}
+                className="hairline-b truncate py-2.5 text-[13px] text-white/80 last:border-0"
+              >
+                {line}
+              </div>
+            ))
+          ) : (
+            resolvedExercises.map(({ slot, exercise }, idx) => (
+              <div
+                key={`${slot.slotId}-${idx}`}
+                className="hairline-b flex items-center justify-between gap-3 py-2.5 text-[13px] last:border-0"
+              >
+                <span className="truncate text-white/90">{exercise.name}</span>
+                <span className="shrink-0 tabular-nums text-xs text-white/45">
+                  {slot.setsOverride ?? exercise.defaultSets}×{exercise.repRange[0]}–{exercise.repRange[1]}
+                </span>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
+
+      {/* Primary bright-glass action */}
+      <div className="pt-5">
+        {day.isRecovery ? (
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => onStartWorkout(day.id)}
+              className="glass-btn-quiet flex-1"
+            >
+              Mobilitas
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void onCompleteRecovery(
+                  day.id,
+                  `Pemulihan aktif · ${steps} langkah · +${totalProtein}g protein`,
+                )
+              }
+              className="glass-btn-primary flex-[1.5]"
+            >
+              <Check size={16} />
+              <span>Catat pemulihan</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              void triggerHaptic("medium");
+              onStartWorkout(day.id);
+            }}
+            className="glass-btn-primary w-full"
+          >
+            <Play size={15} fill="currentColor" />
+            <span>Mulai latihan</span>
+          </button>
+        )}
+      </div>
+
+      {/* Check-in & Protein Sheet (Progressive Disclosure) */}
       <GlassSheet
         open={checkInOpen}
         onClose={() => setCheckInOpen(false)}
         title="Check-in Harian"
-        subtitle="3 tap untuk skor kesiapan & catatan protein tambahan."
+        subtitle={`Kesiapan ${readiness.score} · ${readiness.label}`}
       >
-        <div className="space-y-4">
-          <div className="liquid-glass-subtle flex items-center justify-between rounded-2xl p-3.5">
+        <div className="space-y-5 text-xs">
+          <div className="hairline-b flex items-center justify-between pb-4">
             <div>
-              <div className="text-xs text-white/60">Jam tidur malam tadi</div>
+              <div className="text-white/50">Tidur malam</div>
               <div className="font-serif-hero tabular-nums text-3xl text-white">
                 {String(sleepHours).replace(".", ",")} jam
               </div>
@@ -313,31 +321,31 @@ export function TodayScreen({
               <button
                 type="button"
                 onClick={() => setSleepHours((v) => Math.max(3, v - 0.5))}
-                className="glass-btn-quiet h-10 w-10 px-0"
+                className="glass-circle h-9 w-9 text-base"
               >
                 −
               </button>
               <button
                 type="button"
                 onClick={() => setSleepHours((v) => Math.min(11, v + 0.5))}
-                className="glass-btn-quiet h-10 w-10 px-0"
+                className="glass-circle h-9 w-9 text-base"
               >
                 +
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="liquid-glass-subtle rounded-2xl p-3">
-              <div className="mb-2 text-xs text-white/60">Energi (1–5)</div>
-              <div className="flex justify-between gap-1">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <div className="mb-2 text-white/50">Energi</div>
+              <div className="surface-ghost flex rounded-full p-1">
                 {([1, 2, 3, 4, 5] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setEnergy(n)}
-                    className={`h-8 flex-1 rounded-lg text-xs tabular-nums ${
-                      energy === n ? "bg-white font-bold text-black" : "bg-white/5 text-white/70"
+                    className={`h-8 flex-1 rounded-full tabular-nums ${
+                      energy === n ? "bg-white font-semibold text-black" : "text-white/55"
                     }`}
                   >
                     {n}
@@ -345,16 +353,16 @@ export function TodayScreen({
                 ))}
               </div>
             </div>
-            <div className="liquid-glass-subtle rounded-2xl p-3">
-              <div className="mb-2 text-xs text-white/60">Pegal (1–5)</div>
-              <div className="flex justify-between gap-1">
+            <div>
+              <div className="mb-2 text-white/50">Pegal</div>
+              <div className="surface-ghost flex rounded-full p-1">
                 {([1, 2, 3, 4, 5] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setSoreness(n)}
-                    className={`h-8 flex-1 rounded-lg text-xs tabular-nums ${
-                      soreness === n ? "bg-white font-bold text-black" : "bg-white/5 text-white/70"
+                    className={`h-8 flex-1 rounded-full tabular-nums ${
+                      soreness === n ? "bg-white font-semibold text-black" : "text-white/55"
                     }`}
                   >
                     {n}
@@ -364,75 +372,70 @@ export function TodayScreen({
             </div>
           </div>
 
-          <div className="liquid-glass-subtle flex items-center justify-between rounded-2xl p-3.5">
-            <div>
-              <div className="text-xs text-white/60">Target langkah (8–10 rb/hari)</div>
-              <div className="font-serif-hero tabular-nums text-2xl text-white">
-                {steps.toLocaleString("id-ID")} langkah
-              </div>
-            </div>
-            <div className="flex gap-1.5">
+          <div className="hairline-b flex items-center justify-between py-3">
+            <span className="text-white/60">
+              Langkah · <strong className="tabular-nums text-white">{steps.toLocaleString("id-ID")}</strong>
+            </span>
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setSteps((s) => Math.max(0, s - 1000))}
-                className="glass-btn-quiet h-9 px-3 text-xs"
+                className="surface-ghost rounded-full px-3 py-1.5"
               >
-                -1rb
+                −1rb
               </button>
               <button
                 type="button"
                 onClick={() => setSteps((s) => s + 1000)}
-                className="glass-btn-quiet h-9 px-3 text-xs"
+                className="surface-ghost rounded-full px-3 py-1.5"
               >
                 +1rb
               </button>
             </div>
           </div>
 
-          <div className="liquid-glass-subtle rounded-2xl p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-white/65">Protein tambahan hari ini</span>
-              <span className="font-semibold tabular-nums text-white">{totalProtein} g</span>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-white/50">Protein tambahan</span>
+              <span className="tabular-nums font-semibold text-white">{totalProtein} g</span>
             </div>
-            <div className="space-y-2">
-              {settings.proteinPresets.map((p) => {
-                const cnt = proteinCounts[p.id] ?? 0;
-                return (
-                  <div key={p.id} className="flex items-center justify-between text-xs">
-                    <span className="text-white/80">
-                      {p.label} (+{p.grams}g)
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProteinCounts((prev) => ({
-                            ...prev,
-                            [p.id]: Math.max(0, (prev[p.id] ?? 0) - 1),
-                          }))
-                        }
-                        className="rounded-full border border-white/20 px-2.5 py-0.5"
-                      >
-                        −
-                      </button>
-                      <span className="w-5 text-center tabular-nums">{cnt}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProteinCounts((prev) => ({
-                            ...prev,
-                            [p.id]: (prev[p.id] ?? 0) + 1,
-                          }))
-                        }
-                        className="rounded-full border border-white/20 px-2.5 py-0.5"
-                      >
-                        <Plus size={11} />
-                      </button>
-                    </div>
+            {settings.proteinPresets.map((p) => {
+              const cnt = proteinCounts[p.id] ?? 0;
+              return (
+                <div key={p.id} className="flex items-center justify-between">
+                  <span className="text-white/80">
+                    {p.label} (+{p.grams}g)
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProteinCounts((prev) => ({
+                          ...prev,
+                          [p.id]: Math.max(0, (prev[p.id] ?? 0) - 1),
+                        }))
+                      }
+                      className="glass-circle h-7 w-7"
+                    >
+                      −
+                    </button>
+                    <span className="w-4 text-center tabular-nums">{cnt}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProteinCounts((prev) => ({
+                          ...prev,
+                          [p.id]: (prev[p.id] ?? 0) + 1,
+                        }))
+                      }
+                      className="glass-circle h-7 w-7"
+                    >
+                      <Plus size={11} />
+                    </button>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
 
           <button type="button" onClick={() => void saveCheckIn()} className="glass-btn-primary w-full">

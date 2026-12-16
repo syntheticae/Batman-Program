@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Copy, Download, Share2, Upload } from "lucide-react";
+import { ChevronRight, Copy } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -69,7 +69,7 @@ export function ReportScreen({
     try {
       await navigator.clipboard.writeText(markdown);
       await triggerHaptic("success");
-      onToast("Laporan AI disalin. Tinggal tempel ke AI favorit lo.");
+      onToast("Laporan AI disalin.");
     } catch {
       await shareOrDownloadText(
         `batman-laporan-${new Date().toISOString().slice(0, 10)}.md`,
@@ -77,7 +77,7 @@ export function ReportScreen({
         "text/markdown",
         "Laporan Latihan Batman",
       );
-      onToast("Laporan diunduh sebagai file Markdown.");
+      onToast("Laporan diunduh (.md).");
     }
   };
 
@@ -89,7 +89,7 @@ export function ReportScreen({
       "application/json",
       "Backup Data Batman",
     );
-    onToast("Backup JSON selesai diekspor.");
+    onToast("Backup JSON tersimpan.");
   };
 
   const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -101,9 +101,9 @@ export function ReportScreen({
         if (typeof reader.result !== "string") return;
         const res = await importFullBackupJson(reader.result);
         await onReloadAll();
-        onToast(`Dipulihkan: ${res.restoredSetLogs} set & ${res.restoredMeasurements} pengukuran.`);
+        onToast(`Dipulihkan: ${res.restoredSetLogs} set & ${res.restoredMeasurements} ukuran.`);
       } catch {
-        onToast("Gagal memulihkan file backup.json.");
+        onToast("File backup.json tidak valid.");
       }
     };
     reader.readAsText(file);
@@ -129,16 +129,12 @@ export function ReportScreen({
   };
 
   return (
-    <div className="app-scroll-shell space-y-4">
+    <div className="app-scroll-shell space-y-5">
       <header>
-        <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
-          100% Lokal · Siap Analisis AI
-        </div>
         <h1 className="font-serif-hero text-[34px] leading-none text-white">Laporan</h1>
       </header>
 
-      {/* Range Filter */}
-      <div className="liquid-glass grid grid-cols-3 rounded-full p-1 text-xs">
+      <div className="surface-ghost grid grid-cols-3 rounded-full p-1 text-xs">
         {(
           [
             [28, "4 Minggu"],
@@ -151,7 +147,7 @@ export function ReportScreen({
             type="button"
             onClick={() => setRange(val)}
             className={`rounded-full py-2 font-medium transition ${
-              range === val ? "bg-white text-black font-semibold" : "text-white/65"
+              range === val ? "bg-white text-black" : "text-white/55"
             }`}
           >
             {lbl}
@@ -159,35 +155,34 @@ export function ReportScreen({
         ))}
       </div>
 
-      {/* Primary Action */}
       <button type="button" onClick={() => void handleCopyMarkdown()} className="glass-btn-primary w-full">
         <Copy size={16} />
-        <span>Salin laporan AI (Markdown)</span>
+        <span>Salin laporan AI</span>
       </button>
 
-      {/* Live Report Preview */}
-      <div className="liquid-glass rounded-[22px] p-4 space-y-2.5">
+      {/* Borderless Collapsible Preview */}
+      <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-white">Pratinjau Laporan</span>
+          <span className="text-white/50">Pratinjau Markdown</span>
           <button
             type="button"
             onClick={() => setShowFull((v) => !v)}
-            className="text-white/65 underline"
+            className="text-white/75"
           >
-            {showFull ? "Ringkas" : "Lihat penuh"}
+            {showFull ? "Ringkas" : "Perluas"}
           </button>
         </div>
         <pre
-          className={`overflow-x-auto whitespace-pre-wrap font-mono text-[10.5px] leading-relaxed text-white/75 ${
-            showFull ? "max-h-[420px]" : "max-h-48"
-          } overflow-y-auto rounded-xl bg-black/45 p-3`}
+          className={`surface-ghost no-scrollbar overflow-x-auto whitespace-pre-wrap rounded-2xl p-3.5 font-mono text-[10.5px] leading-relaxed text-white/70 ${
+            showFull ? "max-h-[420px]" : "max-h-44"
+          } overflow-y-auto`}
         >
           {markdown}
         </pre>
       </div>
 
-      {/* Format Exports */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Borderless flat 1-line export & backup rows */}
+      <div className="text-[13px]">
         <button
           type="button"
           onClick={() =>
@@ -198,11 +193,12 @@ export function ReportScreen({
               "Laporan Latihan Batman",
             )
           }
-          className="glass-btn-quiet text-xs"
+          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
         >
-          <Share2 size={14} />
-          <span>File Markdown</span>
+          <span>Bagikan file Markdown (.md)</span>
+          <ChevronRight size={15} className="text-white/35" />
         </button>
+
         <button
           type="button"
           onClick={() =>
@@ -213,11 +209,12 @@ export function ReportScreen({
               "CSV Set Latihan",
             )
           }
-          className="glass-btn-quiet text-xs"
+          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
         >
-          <Download size={14} />
-          <span>CSV Set Log</span>
+          <span>Ekspor log set (.csv)</span>
+          <ChevronRight size={15} className="text-white/35" />
         </button>
+
         <button
           type="button"
           onClick={() =>
@@ -228,48 +225,43 @@ export function ReportScreen({
               "CSV Ukuran Tubuh",
             )
           }
-          className="glass-btn-quiet text-xs"
+          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
         >
-          <Download size={14} />
-          <span>CSV Ukuran</span>
+          <span>Ekspor ukuran tubuh (.csv)</span>
+          <ChevronRight size={15} className="text-white/35" />
         </button>
+
         <button
           type="button"
           disabled={photos.length === 0}
           onClick={() => void handleShareLatestPhoto()}
-          className="glass-btn-quiet text-xs disabled:opacity-35"
+          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90 disabled:opacity-35"
         >
-          <Share2 size={14} />
-          <span>Foto Terbaru</span>
+          <span>Bagikan foto progres terbaru</span>
+          <ChevronRight size={15} className="text-white/35" />
         </button>
+
+        <button
+          type="button"
+          onClick={() => void handleExportBackup()}
+          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
+        >
+          <span>Ekspor backup penuh (.json)</span>
+          <ChevronRight size={15} className="text-white/35" />
+        </button>
+
+        <label className="flex w-full cursor-pointer items-center justify-between py-3.5 text-white/90">
+          <span>Pulihkan dari backup.json</span>
+          <ChevronRight size={15} className="text-white/35" />
+          <input type="file" accept="application/json" onChange={handleRestoreFile} className="hidden" />
+        </label>
       </div>
 
-      {/* Backup & Restore */}
-      <div className="liquid-glass rounded-[22px] p-4 space-y-3">
-        <div>
-          <div className="text-xs font-semibold text-white">Backup &amp; Pemulihan Lokal</div>
-          <div className="mt-0.5 text-[11px] text-white/55">
-            {settings.lastBackupAt
-              ? `Auto-backup terakhir: ${new Date(settings.lastBackupAt).toLocaleString("id-ID")}`
-              : "Auto-backup berjalan otomatis tiap selesai sesi atau ukur."}
-          </div>
+      {settings.lastBackupAt && (
+        <div className="text-[11px] tabular-nums text-white/35">
+          Auto-backup: {new Date(settings.lastBackupAt).toLocaleString("id-ID")}
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => void handleExportBackup()}
-            className="glass-btn-quiet flex-1 whitespace-nowrap px-3 text-[11.5px]"
-          >
-            <Download size={14} className="shrink-0" />
-            <span>Ekspor JSON</span>
-          </button>
-          <label className="glass-btn-quiet flex-1 cursor-pointer whitespace-nowrap px-3 text-[11.5px]">
-            <Upload size={14} className="shrink-0" />
-            <span>Pulihkan file</span>
-            <input type="file" accept="application/json" onChange={handleRestoreFile} className="hidden" />
-          </label>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

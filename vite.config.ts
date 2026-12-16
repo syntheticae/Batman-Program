@@ -18,14 +18,17 @@ export default defineConfig({
       includeAssets: [
         "fonts/InstrumentSerif-Regular.ttf",
         "fonts/InstrumentSerif-Italic.ttf",
+        "models/athlete.glb",
         "apple-touch-icon.png",
         "icon-192.png",
         "icon-512.png",
         "source-logo.jpeg",
       ],
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,ttf,woff2,jpeg}"],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        skipWaiting: true,
+        clientsClaim: true,
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,ttf,woff2,jpeg,glb}"],
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
       manifest: {
         name: "Batman",

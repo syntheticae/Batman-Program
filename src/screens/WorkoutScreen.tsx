@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, ChevronUp, SkipForward } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Check, Info, SkipForward, X } from "lucide-react";
 import type {
   AppSettings,
   DiscomfortLevel,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/platform";
 import { ExerciseStage3D } from "@/components/three/ExerciseStage3D";
 import { ExerciseSwapSheet } from "@/components/ExerciseSwapSheet";
+import { GlassSheet } from "@/components/GlassSheet";
 
 interface WorkoutScreenProps {
   dayId: string;
@@ -43,10 +44,20 @@ interface WorkoutScreenProps {
 const MODE_LABEL: Record<EquipmentMode, string> = {
   adjustable_pair: "Sepasang DB",
   adjustable_single: "1 DB",
-  short_barbell: "Bar Penghubung",
+  short_barbell: "Bar 40 cm",
   fixed_pair: "3 kg Tetap",
   bodyweight: "Berat Badan",
 };
+
+function shortExerciseLabel(name: string): string {
+  const cleaned = name
+    .replace(/\([^)]*\)/g, "")
+    .replace(/^(Standing|Seated|Floor|Kneeling|Leaning|Short-Barbell|Two-Arm|One-Arm)\s+/i, "")
+    .replace(/^DB\s+/i, "")
+    .trim();
+  const words = cleaned.split(/\s+/);
+  return words.slice(0, 2).join(" ") || name;
+}
 
 export function WorkoutScreen({
   dayId,
@@ -70,6 +81,7 @@ export function WorkoutScreen({
   const [sessionSwapsMap, setSessionSwapsMap] = useState<Record<string, string>>({});
   const [swapRecords, setSwapRecords] = useState<ExerciseSwap[]>([]);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const currentSlot = day.slots[slotIndex] ?? day.slots[0];
   const currentExerciseId = resolveSlotExerciseId(
@@ -78,7 +90,8 @@ export function WorkoutScreen({
     permanentSwaps,
     sessionSwapsMap,
   );
-  const exercise = EXERCISES_BY_ID[currentExerciseId] ?? EXERCISES_BY_ID[currentSlot.defaultExerciseId];
+  const exercise =
+    EXERCISES_BY_ID[currentExerciseId] ?? EXERCISES_BY_ID[currentSlot.defaultExerciseId];
 
   const [modeByEx, setModeByEx] = useState<Record<string, EquipmentMode>>({});
   const activeMode = modeByEx[exercise.id] ?? exercise.defaultMode;
@@ -114,9 +127,7 @@ export function WorkoutScreen({
   const [reps, setReps] = useState<number>(advice.targetReps[0]);
   const [discomfort, setDiscomfort] = useState<DiscomfortLevel>("nyaman");
   const [discomfortNote, setDiscomfortNote] = useState("");
-  const [showForm, setShowForm] = useState(false);
 
-  // Rest Timer
   const [restLeft, setRestLeft] = useState<number>(0);
   const [restTotal, setRestTotal] = useState<number>(0);
   const [summaryMode, setSummaryMode] = useState(false);
@@ -158,6 +169,14 @@ export function WorkoutScreen({
   const currentStep = useMemo(() => findClosestPlateStep(plateKg, ladder), [plateKg, ladder]);
   const stepIdx = ladder.findIndex((s) => s.plateKg === currentStep.plateKg);
 
+  const cycleMode = () => {
+    if (exercise.allowedModes.length <= 1) return;
+    const i = exercise.allowedModes.indexOf(activeMode);
+    const next = exercise.allowedModes[(i + 1) % exercise.allowedModes.length];
+    setModeByEx((prev) => ({ ...prev, [exercise.id]: next }));
+    void triggerHaptic("selection");
+  };
+
   const handleLogSet = async () => {
     const setNumber = currentExerciseLogged.length + 1;
     const draft: SetLog = {
@@ -185,7 +204,6 @@ export function WorkoutScreen({
     await triggerHaptic(pr.isPR ? "success" : "medium");
 
     if (setNumber >= targetSetsCount && slotIndex < day.slots.length - 1) {
-      // Auto start rest & advance next slot smoothly
       setRestTotal(exercise.restSec);
       setRestLeft(exercise.restSec);
       void scheduleRestNotification(exercise.restSec);
@@ -254,42 +272,36 @@ export function WorkoutScreen({
     const prCount = loggedSets.filter((l) => l.isPR).length;
     return (
       <div className="app-scroll-shell flex flex-col justify-between pb-8">
-        <div className="space-y-4">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
-            Ringkasan Sesi
-          </div>
-          <h1 className="font-serif-hero text-[36px] leading-none text-white">
-            Sesi Selesai
-          </h1>
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="liquid-glass rounded-2xl p-3 text-center">
-              <div className="font-serif-hero tabular-nums text-3xl text-white">
+        <div className="space-y-7 pt-4">
+          <h1 className="font-serif-hero text-[38px] leading-none text-white">Sesi Selesai</h1>
+          <div className="grid grid-cols-3 gap-4 py-2">
+            <div>
+              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
                 {loggedSets.length}
               </div>
-              <div className="text-[11px] text-white/55">Total set</div>
+              <div className="mt-1 text-xs text-white/45">Set</div>
             </div>
-            <div className="liquid-glass rounded-2xl p-3 text-center">
-              <div className="font-serif-hero tabular-nums text-3xl text-white">
+            <div>
+              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
                 {fmtTime(elapsedSec)}
               </div>
-              <div className="text-[11px] text-white/55">Durasi</div>
+              <div className="mt-1 text-xs text-white/45">Durasi</div>
             </div>
-            <div className="liquid-glass rounded-2xl p-3 text-center">
-              <div className="font-serif-hero tabular-nums text-3xl text-white">{prCount}</div>
-              <div className="text-[11px] text-white/55">PR baru</div>
+            <div>
+              <div className="font-serif-hero tabular-nums text-[40px] leading-none text-white">
+                {prCount}
+              </div>
+              <div className="mt-1 text-xs text-white/45">PR</div>
             </div>
           </div>
 
-          <div className="liquid-glass rounded-3xl p-4 space-y-2">
-            <label className="block text-xs text-white/60">Catatan sesi (opsional)</label>
-            <textarea
-              rows={3}
-              value={sessionNotes}
-              onChange={(e) => setSessionNotes(e.target.value)}
-              placeholder="Mis. bahu nyaman, pompa bagus, atau catatan gerakan..."
-              className="w-full rounded-2xl border border-white/15 bg-black/40 p-3 text-xs text-white placeholder:text-white/30"
-            />
-          </div>
+          <textarea
+            rows={3}
+            value={sessionNotes}
+            onChange={(e) => setSessionNotes(e.target.value)}
+            placeholder="Catatan singkat sesi ini (opsional)..."
+            className="surface-ghost w-full rounded-2xl p-4 text-xs text-white placeholder:text-white/30 focus:outline-none"
+          />
         </div>
 
         <div className="space-y-2.5 pt-4">
@@ -299,7 +311,7 @@ export function WorkoutScreen({
             onClick={() => void handleSaveWorkout()}
             className="glass-btn-primary w-full"
           >
-            <Check size={17} />
+            <Check size={16} />
             <span>{saving ? "Menyimpan..." : "Simpan sesi"}</span>
           </button>
           <button
@@ -315,8 +327,8 @@ export function WorkoutScreen({
   }
 
   return (
-    <div className="app-scroll-shell space-y-3.5 pb-10">
-      {/* Top Bar */}
+    <div className="app-scroll-shell flex flex-col justify-between pb-7">
+      {/* Top Floating Bar — Ref #1 minimal telemetry */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -326,343 +338,320 @@ export function WorkoutScreen({
             onCancel();
           }}
           aria-label="Keluar latihan"
-          className="liquid-glass-subtle flex h-10 w-10 items-center justify-center rounded-full"
+          className="glass-circle h-10 w-10 text-white"
         >
-          <ArrowLeft size={18} />
+          <X size={17} />
         </button>
-
-        <div className="text-center">
-          <div className="tabular-nums text-xs font-semibold text-white">{fmtTime(elapsedSec)}</div>
-          <div className="text-[10.5px] text-white/50">
-            Gerakan {slotIndex + 1} / {day.slots.length}
-          </div>
-        </div>
 
         <button
           type="button"
           onClick={() => setSummaryMode(true)}
-          className="glass-btn-quiet h-9 min-h-0 px-3.5 text-xs"
+          className="tabular-nums text-xs font-medium tracking-wide text-white/75"
         >
-          Selesai
+          {fmtTime(elapsedSec)} · {slotIndex + 1}/{day.slots.length} · Selesai
         </button>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSwapOpen(true)}
+            aria-label="Ganti gerakan"
+            className="glass-circle h-10 w-10 text-white/85"
+          >
+            <ArrowLeftRight size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfoOpen(true)}
+            aria-label="Panduan form"
+            className="glass-circle h-10 w-10 text-white/85"
+          >
+            <Info size={16} />
+          </button>
+        </div>
       </div>
 
-      {/* Exercise Pills */}
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-        {day.slots.map((s, idx) => {
-          const id = resolveSlotExerciseId(s.slotId, s.defaultExerciseId, permanentSwaps, sessionSwapsMap);
-          const count = loggedSets.filter((l) => l.slotId === s.slotId).length;
-          return (
-            <button
-              key={`${s.slotId}-${idx}`}
-              type="button"
-              onClick={() => setSlotIndex(idx)}
-              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
-                idx === slotIndex
-                  ? "border-white bg-white text-black font-semibold"
-                  : count >= (s.setsOverride ?? 3)
-                    ? "border-white/30 bg-white/12 text-white"
-                    : "border-white/12 bg-white/[0.03] text-white/60"
-              }`}
-            >
-              {idx + 1}. {EXERCISES_BY_ID[id]?.name.split(" ")[0] ?? s.slotId} ({count}/{s.setsOverride ?? 3})
-            </button>
-          );
-        })}
+      {/* Full-bleed borderless sculpted 3D stage (Ref #1 hero proportion) */}
+      <div className="-mt-1">
+        <ExerciseStage3D
+          posePresetId={exercise.posePresetId}
+          primaryMuscles={exercise.primaryMuscles}
+          secondaryMuscles={exercise.secondaryMuscles}
+          propOverride={
+            activeMode === "short_barbell"
+              ? "short_barbell"
+              : activeMode === "bodyweight"
+                ? "none"
+                : undefined
+          }
+          height={335}
+        />
       </div>
 
-      {/* Title + Swap button */}
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="font-serif-hero text-[28px] leading-tight text-white">
+      {/* Lower Deck — Ref #1 clean borderless controls */}
+      <div className="space-y-4">
+        {/* Compact exercise selector strip */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {day.slots.map((s, idx) => {
+            const id = resolveSlotExerciseId(
+              s.slotId,
+              s.defaultExerciseId,
+              permanentSwaps,
+              sessionSwapsMap,
+            );
+            const count = loggedSets.filter((l) => l.slotId === s.slotId).length;
+            const totalS = s.setsOverride ?? 3;
+            const active = idx === slotIndex;
+            return (
+              <button
+                key={`${s.slotId}-${idx}`}
+                type="button"
+                onClick={() => setSlotIndex(idx)}
+                className={`shrink-0 whitespace-nowrap rounded-2xl px-3.5 py-2 text-xs transition ${
+                  active
+                    ? "bg-white font-semibold text-black"
+                    : "surface-ghost text-white/65"
+                }`}
+              >
+                {shortExerciseLabel(EXERCISES_BY_ID[id]?.name ?? s.slotId)}{" "}
+                <span className="tabular-nums opacity-65">
+                  {count}/{totalS}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 1-line exercise heading + mode switch */}
+        <div className="flex items-baseline justify-between gap-2">
+          <h1 className="font-serif-hero truncate text-[25px] leading-none text-white">
             {exercise.name}
           </h1>
-          <div className="mt-0.5 text-xs text-white/55">
-            Target {targetSetsCount}×{exercise.repRange[0]}–{exercise.repRange[1]} · Tempo {exercise.tempo} · RIR {exercise.rirTarget}
-          </div>
+          {exercise.allowedModes.length > 1 && (
+            <button
+              type="button"
+              onClick={cycleMode}
+              className="surface-ghost shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[11px] text-white/80"
+            >
+              {MODE_LABEL[activeMode]} ▾
+            </button>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={() => setSwapOpen(true)}
-          className="glass-btn-quiet shrink-0 h-9 min-h-0 px-3 text-xs"
-        >
-          <ArrowLeftRight size={13} />
-          <span>Ganti gerakan</span>
-        </button>
-      </div>
 
-      {/* 3D Animated Demo */}
-      <ExerciseStage3D
-        posePresetId={exercise.posePresetId}
-        primaryMuscles={exercise.primaryMuscles}
-        secondaryMuscles={exercise.secondaryMuscles}
-        propOverride={
-          activeMode === "short_barbell"
-            ? "short_barbell"
-            : activeMode === "bodyweight"
-              ? "none"
-              : undefined
-        }
-        height={215}
-      />
+        {/* 1-line telemetry subtitle */}
+        <div className="truncate text-xs tabular-nums text-white/45">
+          {activeMode === "bodyweight"
+            ? `${exercise.repRange[0]}–${exercise.repRange[1]} rep · Tempo ${exercise.tempo}`
+            : `Plat ${formatWeightId(currentStep.plateKg)} (${currentStep.recipeText}) · Handle ${formatWeightId(currentStep.handleKg)}`}
+        </div>
 
-      {/* Collapsible Form Guide */}
-      <div className="liquid-glass-subtle rounded-2xl px-3.5 py-2.5">
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="flex w-full items-center justify-between text-xs font-medium text-white/85"
-        >
-          <span>Panduan form &amp; kesalahan umum</span>
-          {showForm ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-        </button>
-        {showForm && (
-          <div className="mt-2.5 space-y-1.5 border-t border-white/10 pt-2 text-xs text-white/70">
-            {exercise.cues.map((c, i) => (
-              <div key={i}>• {c}</div>
-            ))}
-            <div className="pt-1 text-[11px] text-white/45">
-              Hindari: {exercise.mistakes.join(" · ")}
+        {restLeft > 0 ? (
+          <div className="flex items-center justify-between gap-4 py-2">
+            <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+              <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="44"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="44"
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 44}
+                  strokeDashoffset={
+                    2 * Math.PI * 44 * (1 - restLeft / Math.max(restTotal, 1))
+                  }
+                  style={{ transition: "stroke-dashoffset 500ms linear" }}
+                />
+              </svg>
+              <span className="font-serif-hero tabular-nums absolute text-[30px] leading-none text-white">
+                {fmtTime(restLeft)}
+              </span>
             </div>
-          </div>
-        )}
-      </div>
 
-      {/* Previous & Progression Guidance */}
-      <div className="liquid-glass-subtle rounded-2xl px-3.5 py-2.5 text-xs">
-        <div className="flex items-center justify-between text-white/85">
-          <span>
-            Sebelumnya:{" "}
-            {prevSetsForExercise[0]
-              ? `Plat ${formatWeightId(prevSetsForExercise[0].plateKg)} × ${prevSetsForExercise[0].reps}`
-              : "Sesi perdana gerakan ini"}
-          </span>
-          <span className="tabular-nums text-white/55">
-            Set {currentExerciseLogged.length + 1} / {targetSetsCount}
-          </span>
-        </div>
-        <div className="mt-1 text-[11px] text-white/55">{advice.message}</div>
-      </div>
-
-      {/* Equipment Mode Pills */}
-      {exercise.allowedModes.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
-          {exercise.allowedModes.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setModeByEx((prev) => ({ ...prev, [exercise.id]: m }))}
-              className={`rounded-full border px-3 py-1 text-[11px] ${
-                activeMode === m
-                  ? "border-white bg-white text-black font-semibold"
-                  : "border-white/15 text-white/65"
-              }`}
-            >
-              {MODE_LABEL[m]}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Active Set Card OR Rest Timer */}
-      {restLeft > 0 ? (
-        <div className="liquid-glass rounded-[26px] p-5 text-center space-y-3">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-white/50">
-            Istirahat Antar Set
-          </div>
-          <div className="relative mx-auto flex h-36 w-36 items-center justify-center">
-            <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-              <circle
-                cx="60"
-                cy="60"
-                r="52"
-                fill="none"
-                stroke="rgba(255,255,255,0.12)"
-                strokeWidth="5"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r="52"
-                fill="none"
-                stroke="#ffffff"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 52}
-                strokeDashoffset={
-                  2 * Math.PI * 52 * (1 - restLeft / Math.max(restTotal, 1))
-                }
-                style={{ transition: "stroke-dashoffset 500ms linear" }}
-              />
-            </svg>
-            <div className="font-serif-hero tabular-nums absolute text-[44px] leading-none text-white">
-              {fmtTime(restLeft)}
-            </div>
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setRestLeft((r) => Math.max(5, r - 15))}
-              className="glass-btn-quiet h-9 min-h-0 px-3 text-xs"
-            >
-              -15 dtk
-            </button>
-            <button
-              type="button"
-              onClick={() => setRestLeft((r) => r + 15)}
-              className="glass-btn-quiet h-9 min-h-0 px-3 text-xs"
-            >
-              +15 dtk
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRestLeft(0);
-                void cancelRestNotification();
-              }}
-              className="glass-btn-primary h-9 min-h-0 px-4 text-xs"
-            >
-              <SkipForward size={13} />
-              <span>Lewati</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="liquid-glass rounded-[26px] p-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            {/* Weight Stepper */}
-            <div className="liquid-glass-subtle rounded-2xl p-2.5 text-center">
-              <div className="text-[10.5px] uppercase tracking-wider text-white/50">
-                Total Beban
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRestLeft((r) => Math.max(5, r - 15))}
+                  className="glass-btn-quiet h-10 min-h-0 flex-1 text-xs"
+                >
+                  −15 dtk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRestLeft((r) => r + 15)}
+                  className="glass-btn-quiet h-10 min-h-0 flex-1 text-xs"
+                >
+                  +15 dtk
+                </button>
               </div>
-              <div className="mt-1.5 flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setRestLeft(0);
+                  void cancelRestNotification();
+                }}
+                className="glass-btn-primary h-10 min-h-0 w-full text-xs"
+              >
+                <SkipForward size={13} />
+                <span>Lewati istirahat</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Borderless inline Weight & Rep Steppers */}
+            <div className="flex items-center justify-between gap-3 py-1">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   disabled={stepIdx <= 0}
                   onClick={() => stepIdx > 0 && setPlateKg(ladder[stepIdx - 1].plateKg)}
-                  className="glass-btn-quiet h-8 w-8 min-h-0 shrink-0 px-0 text-sm disabled:opacity-30"
+                  className="glass-circle h-9 w-9 text-base disabled:opacity-25"
                 >
                   −
                 </button>
-                <div className="font-serif-hero tabular-nums whitespace-nowrap text-[22px] leading-none text-white">
+                <span className="font-serif-hero tabular-nums whitespace-nowrap text-[30px] leading-none text-white">
                   {activeMode === "bodyweight" ? "BW" : formatWeightId(currentStep.totalKg)}
-                </div>
+                </span>
                 <button
                   type="button"
                   disabled={stepIdx < 0 || stepIdx >= ladder.length - 1}
                   onClick={() =>
                     stepIdx < ladder.length - 1 && setPlateKg(ladder[stepIdx + 1].plateKg)
                   }
-                  className="glass-btn-quiet h-8 w-8 min-h-0 shrink-0 px-0 text-sm disabled:opacity-30"
+                  className="glass-circle h-9 w-9 text-base disabled:opacity-25"
                 >
                   +
                 </button>
               </div>
-              <div className="mt-1.5 text-[10px] leading-snug tabular-nums text-white/55">
-                {activeMode === "bodyweight"
-                  ? "Tanpa beban tambahan"
-                  : `Plat ${formatWeightId(currentStep.plateKg)} (${currentStep.recipeText}) · Handle ${formatWeightId(currentStep.handleKg)}`}
-              </div>
-            </div>
 
-            {/* Rep Stepper */}
-            <div className="liquid-glass-subtle rounded-2xl p-2.5 text-center">
-              <div className="text-[10.5px] uppercase tracking-wider text-white/50">
-                Repetisi
-              </div>
-              <div className="mt-1.5 flex items-center justify-between gap-1">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setReps((r) => Math.max(1, r - 1))}
-                  className="glass-btn-quiet h-8 w-8 min-h-0 shrink-0 px-0 text-sm"
+                  className="glass-circle h-9 w-9 text-base"
                 >
                   −
                 </button>
-                <div className="font-serif-hero tabular-nums whitespace-nowrap text-[26px] leading-none text-white">
-                  {reps}
-                </div>
+                <span className="font-serif-hero tabular-nums whitespace-nowrap text-[30px] leading-none text-white">
+                  {reps} <span className="font-ui text-xs text-white/45">rep</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => setReps((r) => r + 1)}
-                  className="glass-btn-quiet h-8 w-8 min-h-0 shrink-0 px-0 text-sm"
+                  className="glass-circle h-9 w-9 text-base"
                 >
                   +
                 </button>
               </div>
-              <div className="mt-1.5 text-[10px] leading-snug text-white/55">
-                {exercise.allowFailure ? "Boleh sampai gagal" : `Sisakan RIR ${exercise.rirTarget}`}
-              </div>
             </div>
-          </div>
 
-          {/* Joint Comfort Strip */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-white/55">
-              <span>Kondisi sendi &amp; kenyamanan</span>
-              {discomfort !== "nyaman" && (
+            {/* Ref #1 Set Check Circles + Primary CTA */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                {Array.from({ length: targetSetsCount }).map((_, idx) => {
+                  const done = idx < currentExerciseLogged.length;
+                  return (
+                    <span
+                      key={idx}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${
+                        done
+                          ? "bg-white text-black"
+                          : "surface-ghost text-white/40"
+                      }`}
+                    >
+                      {done ? <Check size={14} strokeWidth={2.5} /> : idx + 1}
+                    </span>
+                  );
+                })}
                 <button
                   type="button"
-                  onClick={() => setSwapOpen(true)}
-                  className="underline text-white"
-                >
-                  Ganti opsi setara →
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-              {(
-                [
-                  ["nyaman", "Nyaman"],
-                  ["sedikit_tidak_nyaman", "Agak aneh"],
-                  ["nyeri", "Nyeri"],
-                ] as const
-              ).map(([val, lbl]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setDiscomfort(val)}
-                  className={`rounded-xl border py-2 transition ${
-                    discomfort === val
-                      ? "border-white bg-white/15 font-semibold text-white"
-                      : "border-white/10 text-white/60"
+                  aria-label="Tandai sendi kurang nyaman"
+                  onClick={() =>
+                    setDiscomfort((d) =>
+                      d === "nyaman" ? "sedikit_tidak_nyaman" : d === "sedikit_tidak_nyaman" ? "nyeri" : "nyaman",
+                    )
+                  }
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+                    discomfort !== "nyaman" ? "bg-white/25 text-white" : "surface-ghost text-white/40"
                   }`}
                 >
-                  {lbl}
+                  <AlertCircle size={15} />
                 </button>
-              ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleLogSet()}
+                className="glass-btn-primary flex-1"
+              >
+                <Check size={16} />
+                <span>Selesai set</span>
+              </button>
             </div>
+
             {discomfort !== "nyaman" && (
-              <input
-                type="text"
-                value={discomfortNote}
-                onChange={(e) => setDiscomfortNote(e.target.value)}
-                placeholder="Bagian mana yang terasa kurang nyaman?"
-                className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/30"
-              />
+              <div className="flex items-center justify-between gap-2 text-[11px] text-white/75">
+                <input
+                  type="text"
+                  value={discomfortNote}
+                  onChange={(e) => setDiscomfortNote(e.target.value)}
+                  placeholder="Catat sendi kurang nyaman..."
+                  className="flex-1 bg-transparent text-white placeholder:text-white/35 focus:outline-none"
+                />
+                <button type="button" onClick={() => setSwapOpen(true)} className="underline">
+                  Ganti gerakan
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Form Guide & Progression Advice Sheet */}
+      <GlassSheet
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        title={exercise.name}
+        subtitle={`Target ${targetSetsCount}×${exercise.repRange[0]}–${exercise.repRange[1]} · Tempo ${exercise.tempo} · RIR ${exercise.rirTarget}`}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="surface-ghost rounded-2xl p-3.5 text-white/80">
+            <div className="font-semibold text-white">Saran Progresi</div>
+            <p className="mt-1 leading-relaxed text-white/65">{advice.message}</p>
+            {prevSetsForExercise[0] && (
+              <div className="mt-1.5 tabular-nums text-[11px] text-white/45">
+                Sebelumnya: Plat {formatWeightId(prevSetsForExercise[0].plateKg)} ×{" "}
+                {prevSetsForExercise[0].reps}
+              </div>
             )}
           </div>
 
-          <button type="button" onClick={() => void handleLogSet()} className="glass-btn-primary w-full">
-            <Check size={17} />
-            <span>Selesai set {currentExerciseLogged.length + 1}</span>
-          </button>
-        </div>
-      )}
+          <div className="space-y-2">
+            <div className="font-semibold text-white">3 Kunci Gerakan</div>
+            {exercise.cues.map((c, i) => (
+              <div key={i} className="text-white/75">
+                • {c}
+              </div>
+            ))}
+          </div>
 
-      {/* Logged sets pills for current exercise */}
-      {currentExerciseLogged.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {currentExerciseLogged.map((s) => (
-            <span
-              key={s.id}
-              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] tabular-nums text-white/80"
-            >
-              Set {s.setNumber}: {formatWeightId(s.totalKg)} × {s.reps}
-              {s.isPR ? " · PR" : ""}
-            </span>
-          ))}
+          <div className="space-y-1 text-white/50">
+            <div className="font-semibold text-white/70">Hindari</div>
+            <div>{exercise.mistakes.join(" · ")}</div>
+          </div>
         </div>
-      )}
+      </GlassSheet>
 
       <ExerciseSwapSheet
         open={swapOpen}

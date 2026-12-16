@@ -1,9 +1,8 @@
 :root {
-  --bg: #050505;
-  --ink: #f6f6f6;
-  --mu: #8e8e93;
-  --mu-soft: rgba(255, 255, 255, 0.48);
-  --border-hairline: rgba(255, 255, 255, 0.14);
+  --bg: #000000;
+  --ink: #f5f5f7;
+  --mu: rgba(255, 255, 255, 0.52);
+  --mu-faint: rgba(255, 255, 255, 0.30);
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     system-ui, sans-serif;
   --font-serif: "Instrument Serif", Georgia, ui-serif, serif;
@@ -26,73 +25,64 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Monochrome ambient neutral orbs behind frosted glass so blur reads clearly */
+/* Pure obsidian ground with subtle top studio light only */
 .ambient-canvas {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(62% 40% at 18% 8%, rgba(255, 255, 255, 0.10), transparent 72%),
-    radial-gradient(56% 42% at 86% 28%, rgba(255, 255, 255, 0.065), transparent 70%),
-    radial-gradient(68% 48% at 50% 94%, rgba(255, 255, 255, 0.075), transparent 74%),
-    linear-gradient(180deg, #050505 0%, #0b0b0c 52%, #050505 100%);
+    radial-gradient(75% 42% at 50% 0%, rgba(255, 255, 255, 0.055), transparent 68%),
+    #000000;
 }
 
-/* iOS 26 style Liquid Glass (frosted neutral monochrome, specular rim + inner light) */
-.liquid-glass {
+/* Borderless subtle tonal tap surface — NO outer border */
+.surface-ghost {
+  background: rgba(255, 255, 255, 0.055);
+  border: 0;
+}
+
+.surface-ghost-strong {
+  background: rgba(255, 255, 255, 0.11);
+  border: 0;
+}
+
+.hairline-b {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+}
+
+/* Floating Liquid Glass — reserved ONLY for tab bar, floating buttons, sheets */
+.glass-floating {
   position: relative;
   color: var(--ink);
   background:
-    radial-gradient(120% 80% at 12% 0%, rgba(255, 255, 255, 0.16), transparent 56%),
-    linear-gradient(
-      152deg,
-      rgba(255, 255, 255, 0.11) 0%,
-      rgba(255, 255, 255, 0.03) 48%,
-      rgba(255, 255, 255, 0.08) 100%
-    ),
-    rgba(22, 22, 24, 0.68);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  backdrop-filter: blur(22px) saturate(140%);
+    radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.14), transparent 60%),
+    rgba(24, 24, 27, 0.72);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
   box-shadow:
-    0 18px 40px -14px rgba(0, 0, 0, 0.78),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    0 20px 44px -12px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-.liquid-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.45) 0%,
-    rgba(255, 255, 255, 0.14) 28%,
-    rgba(255, 255, 255, 0.04) 55%,
-    rgba(255, 255, 255, 0.24) 100%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+.glass-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 160ms var(--spring), background 160ms ease;
 }
 
-.liquid-glass-subtle {
-  position: relative;
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.075),
-    rgba(255, 255, 255, 0.025)
-  );
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+.glass-circle:active:not(:disabled) {
+  transform: scale(0.93);
+  background: rgba(255, 255, 255, 0.16);
 }
 
-/* Primary action button: Bright luminous frosted glass */
+/* Primary action button: Bright frosted luminous glass */
 .glass-btn-primary {
   position: relative;
   display: inline-flex;
@@ -100,22 +90,17 @@
   justify-content: center;
   gap: 8px;
   min-height: 52px;
-  padding: 0 22px;
+  padding: 0 24px;
   border-radius: 999px;
   font-weight: 600;
   font-size: 15px;
   letter-spacing: -0.01em;
-  color: #060606;
-  background:
-    radial-gradient(ellipse at 24% 0%, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0.85) 55%),
-    linear-gradient(160deg, #ffffff 0%, #dcdcdc 100%);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  white-space: nowrap;
+  color: #050505;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
   box-shadow:
-    0 12px 30px -6px rgba(255, 255, 255, 0.26),
-    0 4px 12px rgba(0, 0, 0, 0.5),
-    inset 0 1.5px 2px rgba(255, 255, 255, 1),
-    inset 0 -2px 5px rgba(0, 0, 0, 0.12);
+    0 12px 28px -8px rgba(255, 255, 255, 0.22),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1);
   transition: transform 180ms var(--spring), opacity 160ms ease;
 }
 
@@ -124,12 +109,12 @@
 }
 
 .glass-btn-primary:disabled {
-  opacity: 0.42;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
+/* Quiet borderless pill control */
 .glass-btn-quiet {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -139,9 +124,9 @@
   border-radius: 999px;
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
   color: var(--ink);
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   transition: transform 160ms var(--spring), background 160ms ease;
@@ -152,14 +137,14 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Floating Liquid Glass Bottom Tab Bar with sliding optical-magnifier lens */
+/* Floating Liquid Glass Bottom Tab Bar with sliding lens */
 .glass-tabbar {
   position: fixed;
   z-index: 40;
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--bottom-inset);
-  width: min(352px, calc(100vw - 28px));
+  width: min(344px, calc(100vw - 32px));
   padding: 5px;
   border-radius: 999px;
   display: grid;
@@ -174,13 +159,11 @@
   width: calc((100% - 10px) / 4);
   border-radius: 999px;
   background:
-    radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.42), transparent 65%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.09));
-  border: 1px solid rgba(255, 255, 255, 0.34);
+    radial-gradient(ellipse at 30% 0%, rgba(255, 255, 255, 0.40), transparent 65%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.09));
   box-shadow:
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.48),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.22),
-    0 6px 16px -4px rgba(0, 0, 0, 0.55);
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.46),
+    0 6px 16px -4px rgba(0, 0, 0, 0.6);
   transition: transform 340ms var(--spring);
   pointer-events: none;
 }
@@ -196,7 +179,7 @@
   gap: 2px;
   font-size: 10.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.48);
   transition: color 220ms ease, transform 240ms var(--spring);
 }
 
@@ -209,6 +192,7 @@
 @media (prefers-reduced-motion: reduce) {
   .glass-btn-primary,
   .glass-btn-quiet,
+  .glass-circle,
   .glass-tab-lens,
   .glass-tab-btn {
     transition: none !important;

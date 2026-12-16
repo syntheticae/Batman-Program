@@ -222,10 +222,10 @@ export const POSE_SEQUENCES_PRIMARY: Record<string, PoseSequence> = {
     cycleSec: 3.8,
     defaultAzimuth: 1.35,
     defaultPolar: 1.18,
-    targetY: 0.40,
+    targetY: 0.34,
     camDist: 3.6,
     start: {
-      hipsPos: [0, 0.16, 0.06],
+      hipsPos: [0, 0.07, 0.06],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],
@@ -237,7 +237,7 @@ export const POSE_SEQUENCES_PRIMARY: Record<string, PoseSequence> = {
       rForearm: [-2.05, 0, 0],
     },
     peak: {
-      hipsPos: [0, 0.16, 0.06],
+      hipsPos: [0, 0.07, 0.06],
       hipsRot: [-1.55, 0, 0],
       lThigh: [-0.75, 0, 0],
       rThigh: [-0.75, 0, 0],

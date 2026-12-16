@@ -22,7 +22,7 @@ export function GlassTabBar({ activeTab, onSelect }: GlassTabBarProps) {
   );
 
   return (
-    <nav aria-label="Navigasi utama" className="glass-tabbar liquid-glass">
+    <nav aria-label="Navigasi utama" className="glass-tabbar glass-floating">
       <div
         aria-hidden="true"
         className="glass-tab-lens"
