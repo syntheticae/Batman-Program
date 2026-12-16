@@ -211,7 +211,7 @@ export function ExerciseStage3D({
 
       const pulse = effectiveSeq.circleMode ? 0.72 : t01;
       if (activeSculpted) {
-        activeSculpted.applyPose(effectiveSeq, t01);
+        activeSculpted.applyIKPose(posePresetId, t01, propOverride);
         activeSculpted.setHighlightedMuscles(primaryMuscles, secondaryMuscles, pulse);
       } else if (fallbackRig) {
         applyPoseFrame(fallbackRig, effectiveSeq, t01);
