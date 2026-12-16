@@ -3,6 +3,7 @@ import { ArrowRight, Check } from "lucide-react";
 import type { AppSettings } from "@/types/domain";
 import { formatWeightId, getPlateLadder } from "@/lib/engine/plates";
 import { inchesToCm } from "@/lib/engine/metrics";
+import { localIso } from "@/lib/date";
 import { triggerHaptic } from "@/lib/platform";
 
 interface OnboardingScreenProps {
@@ -55,7 +56,7 @@ export function OnboardingScreen({ settings, onComplete }: OnboardingScreenProps
             armState,
             armSide,
             waistPoint,
-            lockedAt: new Date().toISOString().slice(0, 10),
+            lockedAt: localIso(),
           },
         },
         chestCm,

@@ -64,15 +64,15 @@ export function ExerciseSwapSheet({
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm font-medium text-white">{ex.name}</span>
                   {isCurrent && (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-white/60">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-white/65">
                       <Check size={12} /> Aktif
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate text-xs text-white/45">{ex.equivalentNote}</p>
+                <p className="mt-0.5 truncate text-xs text-white/55">{ex.equivalentNote}</p>
                 {ex.flaggedUncomfortable && (
-                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-white/80">
-                    <AlertTriangle size={11} /> Riwayat tidak nyaman 13 Des
+                  <div className="mt-1 inline-flex items-center gap-1 text-xs text-white/85">
+                    <AlertTriangle size={12} /> Riwayat tidak nyaman 13 Des
                   </div>
                 )}
 

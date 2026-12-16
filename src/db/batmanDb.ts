@@ -7,6 +7,7 @@ import type {
   ProgressPhoto,
   Session,
   SetLog,
+  WorkoutDraft,
 } from "@/types/domain";
 import {
   DEFAULT_SETTINGS,
@@ -24,6 +25,7 @@ export class BatmanDatabase extends Dexie {
   measurements!: Table<Measurement, string>;
   photos!: Table<ProgressPhoto, string>;
   checkIns!: Table<CheckIn, string>;
+  drafts!: Table<WorkoutDraft, "active">;
 
   constructor() {
     super("batman-db");
@@ -36,10 +38,32 @@ export class BatmanDatabase extends Dexie {
       photos: "id, date, pose",
       checkIns: "id, date",
     });
+    this.version(2).stores({
+      settings: "id",
+      exerciseSwaps: "id, slotId, date, scope",
+      sessions: "id, date, dayId",
+      setLogs: "id, sessionId, date, exerciseId, slotId",
+      measurements: "id, date",
+      photos: "id, date, pose",
+      checkIns: "id, date",
+      drafts: "id",
+    });
   }
 }
 
 export const batmanDb = new BatmanDatabase();
+
+export async function getActiveDraft(): Promise<WorkoutDraft | undefined> {
+  return batmanDb.drafts.get("active");
+}
+
+export async function saveActiveDraft(draft: WorkoutDraft): Promise<void> {
+  await batmanDb.drafts.put({ ...draft, id: "active", updatedAt: new Date().toISOString() });
+}
+
+export async function clearActiveDraft(): Promise<void> {
+  await batmanDb.drafts.delete("active");
+}
 
 export interface BatmanBackupPayload {
   schemaVersion: 1;
@@ -108,13 +132,49 @@ export async function exportFullBackupJson(): Promise<string> {
   return JSON.stringify(payload, null, 2);
 }
 
+export interface BatmanPhotosBackupPayload {
+  schemaVersion: 1;
+  kind: "photos";
+  exportedAt: string;
+  photos: ProgressPhoto[];
+}
+
+export async function exportPhotosBackupJson(): Promise<string> {
+  const photos = await batmanDb.photos.toArray();
+  const payload: BatmanPhotosBackupPayload = {
+    schemaVersion: 1,
+    kind: "photos",
+    exportedAt: new Date().toISOString(),
+    photos,
+  };
+  return JSON.stringify(payload);
+}
+
 export async function importFullBackupJson(rawJson: string): Promise<{
   restoredSetLogs: number;
   restoredMeasurements: number;
   restoredSessions: number;
+  restoredPhotos: number;
 }> {
-  const parsed = JSON.parse(rawJson) as BatmanBackupPayload;
-  if (!parsed || parsed.schemaVersion !== 1 || !Array.isArray(parsed.setLogs)) {
+  const parsed = JSON.parse(rawJson) as Partial<BatmanBackupPayload & BatmanPhotosBackupPayload>;
+  if (!parsed || parsed.schemaVersion !== 1) {
+    throw new Error("Format backup.json tidak valid.");
+  }
+
+  // Separate backup-photos.json support
+  if (parsed.kind === "photos" && Array.isArray(parsed.photos)) {
+    if (parsed.photos.length > 0) {
+      await batmanDb.photos.bulkPut(parsed.photos);
+    }
+    return {
+      restoredSetLogs: 0,
+      restoredMeasurements: 0,
+      restoredSessions: 0,
+      restoredPhotos: parsed.photos.length,
+    };
+  }
+
+  if (!Array.isArray(parsed.setLogs)) {
     throw new Error("Format backup.json tidak valid.");
   }
 
@@ -127,6 +187,7 @@ export async function importFullBackupJson(rawJson: string): Promise<{
       batmanDb.setLogs,
       batmanDb.measurements,
       batmanDb.checkIns,
+      batmanDb.photos,
     ],
     async () => {
       if (parsed.settings?.length) await batmanDb.settings.bulkPut(parsed.settings);
@@ -137,6 +198,8 @@ export async function importFullBackupJson(rawJson: string): Promise<{
       if (parsed.measurements?.length)
         await batmanDb.measurements.bulkPut(parsed.measurements);
       if (parsed.checkIns?.length) await batmanDb.checkIns.bulkPut(parsed.checkIns);
+      if (Array.isArray(parsed.photos) && parsed.photos.length)
+        await batmanDb.photos.bulkPut(parsed.photos);
     },
   );
 
@@ -144,6 +207,7 @@ export async function importFullBackupJson(rawJson: string): Promise<{
     restoredSetLogs: parsed.setLogs.length,
     restoredMeasurements: parsed.measurements?.length ?? 0,
     restoredSessions: parsed.sessions?.length ?? 0,
+    restoredPhotos: Array.isArray(parsed.photos) ? parsed.photos.length : 0,
   };
 }
 
@@ -156,5 +220,6 @@ export async function resetDatabaseForTests(): Promise<void> {
     batmanDb.measurements.clear(),
     batmanDb.photos.clear(),
     batmanDb.checkIns.clear(),
+    batmanDb.drafts.clear(),
   ]);
 }

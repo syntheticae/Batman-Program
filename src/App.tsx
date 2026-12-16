@@ -7,9 +7,11 @@ import type {
   ProgressPhoto,
   Session,
   SetLog,
+  WorkoutDraft,
 } from "@/types/domain";
-import { batmanDb, ensureSeeded } from "@/db/batmanDb";
+import { batmanDb, clearActiveDraft, ensureSeeded, getActiveDraft } from "@/db/batmanDb";
 import { runAutoBackup } from "@/db/backup";
+import { localIso } from "@/lib/date";
 import { GlassTabBar, type PrimaryTab } from "@/components/GlassTabBar";
 import { CustomSessionSheet } from "@/components/CustomSessionSheet";
 import { OnboardingScreen } from "@/screens/OnboardingScreen";
@@ -31,10 +33,13 @@ export function App() {
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
   const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
+  const [activeDraft, setActiveDraft] = useState<WorkoutDraft | undefined>(undefined);
 
   const [activeTab, setActiveTab] = useState<PrimaryTab>("today");
   const [activeWorkoutDayId, setActiveWorkoutDayId] = useState<string | null>(null);
   const [activeWorkoutDate, setActiveWorkoutDate] = useState<string | undefined>(undefined);
+  const [activeWorkoutLightMode, setActiveWorkoutLightMode] = useState(false);
+  const [resumingDraft, setResumingDraft] = useState<WorkoutDraft | undefined>(undefined);
   const [customLogState, setCustomLogState] = useState<{ open: boolean; defaultDayId: string }>({
     open: false,
     defaultDayId: "sen",
@@ -52,13 +57,14 @@ export function App() {
 
   const loadAll = useCallback(async () => {
     const s = await ensureSeeded();
-    const [sw, sess, logs, ms, ph, chks] = await Promise.all([
+    const [sw, sess, logs, ms, ph, chks, draft] = await Promise.all([
       batmanDb.exerciseSwaps.toArray(),
       batmanDb.sessions.toArray(),
       batmanDb.setLogs.toArray(),
       batmanDb.measurements.toArray(),
       batmanDb.photos.toArray(),
       batmanDb.checkIns.toArray(),
+      getActiveDraft(),
     ]);
     setSettings(s);
     setSwaps(sw);
@@ -67,6 +73,7 @@ export function App() {
     setMeasurements(ms);
     setPhotos(ph);
     setCheckIns(chks);
+    setActiveDraft(draft);
     setLoading(false);
   }, []);
 
@@ -120,11 +127,49 @@ export function App() {
           : ((settings.cycleDayIndex ?? 0) + 1) % BASE_PROGRAM_DAYS.length;
       await batmanDb.settings.put({ ...settings, cycleDayIndex: nextIdx });
     }
+    await clearActiveDraft();
     await runAutoBackup();
     setActiveWorkoutDayId(null);
     setActiveWorkoutDate(undefined);
+    setActiveWorkoutLightMode(false);
+    setResumingDraft(undefined);
     await loadAll();
     showToast("Sesi latihan tersimpan & ter-backup.");
+  };
+
+  const handleDiscardDraft = async () => {
+    await clearActiveDraft();
+    setResumingDraft(undefined);
+    await loadAll();
+    showToast("Draft sesi dibuang.");
+  };
+
+  const handleFinalizeStaleDraft = async () => {
+    if (!activeDraft || activeDraft.loggedSets.length === 0) return;
+    const dayObj = BASE_PROGRAM_DAYS.find((d) => d.id === activeDraft.dayId);
+    const durSec = Math.max(
+      60,
+      Math.round(
+        (new Date(activeDraft.updatedAt).getTime() - new Date(activeDraft.startedAt).getTime()) /
+          1000,
+      ),
+    );
+    await handleFinishSession({
+      session: {
+        id: activeDraft.sessionId,
+        date: activeDraft.sessionDate,
+        startedAt: activeDraft.startedAt,
+        finishedAt: activeDraft.updatedAt,
+        dayId: activeDraft.dayId,
+        dayTitle: dayObj?.title ?? activeDraft.dayId,
+        durationSec: Math.min(durSec, 14400),
+        blockPhase: settings?.activeBlock ?? "fondasi",
+        completed: true,
+        notes: activeDraft.notes,
+      },
+      newLogs: activeDraft.loggedSets,
+      newSwaps: activeDraft.swapRecords,
+    });
   };
 
   const handleSaveCustomSession = async (payload: { session: Session; newLogs: SetLog[] }) => {
@@ -144,7 +189,7 @@ export function App() {
   };
 
   const handleCompleteRecovery = async (dayId: string, note: string) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = localIso();
     await batmanDb.sessions.put({
       id: `rec-${todayIso}-${dayId}`,
       date: todayIso,
@@ -236,13 +281,19 @@ export function App() {
         <WorkoutScreen
           dayId={activeWorkoutDayId}
           sessionDate={activeWorkoutDate}
+          initialDraft={resumingDraft}
+          lightMode={activeWorkoutLightMode}
           settings={settings}
           permanentSwaps={permanentSwaps}
           historicalLogs={setLogs}
           onFinishSession={handleFinishSession}
-          onCancel={() => {
+          onCancel={(discarded) => {
             setActiveWorkoutDayId(null);
             setActiveWorkoutDate(undefined);
+            setActiveWorkoutLightMode(false);
+            setResumingDraft(undefined);
+            void loadAll();
+            if (!discarded) showToast("Draft latihan tersimpan.");
           }}
         />
       ) : (
@@ -253,12 +304,23 @@ export function App() {
               permanentSwaps={permanentSwaps}
               sessions={sessions}
               setLogs={setLogs}
-              measurements={measurements}
               checkIns={checkIns}
-              onStartWorkout={(id, dateIso) => {
+              activeDraft={activeDraft}
+              onStartWorkout={(id, dateIso, lightMode = false) => {
+                setResumingDraft(undefined);
                 setActiveWorkoutDate(dateIso);
+                setActiveWorkoutLightMode(lightMode);
                 setActiveWorkoutDayId(id);
               }}
+              onResumeDraft={() => {
+                if (!activeDraft) return;
+                setResumingDraft(activeDraft);
+                setActiveWorkoutDate(activeDraft.sessionDate);
+                setActiveWorkoutLightMode(Boolean(activeDraft.lightMode));
+                setActiveWorkoutDayId(activeDraft.dayId);
+              }}
+              onDiscardDraft={handleDiscardDraft}
+              onFinalizeStaleDraft={handleFinalizeStaleDraft}
               onOpenCustomLog={(defaultDayId) => setCustomLogState({ open: true, defaultDayId })}
               onUpdateSettings={handleUpdateSettings}
               onSaveCheckIn={handleSaveCheckIn}
@@ -285,6 +347,7 @@ export function App() {
               onAddMeasurement={handleAddMeasurement}
               onAddPhoto={handleAddPhoto}
               onDeletePhoto={handleDeletePhoto}
+              onUpdateSettings={handleUpdateSettings}
               onOpenCustomLog={() => setCustomLogState({ open: true, defaultDayId: "sen" })}
               onDeleteSession={handleDeleteSession}
             />

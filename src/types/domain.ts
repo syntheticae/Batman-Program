@@ -76,6 +76,7 @@ export interface AppSettings {
   scheduleMode?: "calendar" | "cycle";
   cycleDayIndex?: number;
   lastBackupAt?: string;
+  weeklyMeasureReminder?: boolean;
 }
 
 export interface Exercise {
@@ -210,4 +211,21 @@ export interface CheckIn {
   proteinItems: { presetId: string; label: string; count: number; gramsEach: number }[];
   totalAddedProteinG: number;
   readinessScore: number;
+}
+
+export interface WorkoutDraft {
+  id: "active";
+  dayId: string;
+  sessionDate: string;
+  sessionId: string;
+  startedAt: string;
+  slotIndex: number;
+  loggedSets: SetLog[];
+  swapRecords: ExerciseSwap[];
+  sessionSwaps: Record<string, string>;
+  restEndsAt?: number;
+  restTotalSec?: number;
+  lightMode?: boolean;
+  notes?: string;
+  updatedAt: string;
 }

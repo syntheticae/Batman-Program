@@ -64,14 +64,14 @@ export function StudioScreen({ settings }: StudioScreenProps) {
         <button
           type="button"
           onClick={() => setTab("library")}
-          className={`segmented-btn ${tab === "library" ? "segmented-btn-active" : ""}`}
+          className={`segmented-btn hit-44 ${tab === "library" ? "segmented-btn-active" : ""}`}
         >
           Pustaka 3D
         </button>
         <button
           type="button"
           onClick={() => setTab("plates")}
-          className={`segmented-btn ${tab === "plates" ? "segmented-btn-active" : ""}`}
+          className={`segmented-btn hit-44 ${tab === "plates" ? "segmented-btn-active" : ""}`}
         >
           Kalkulator Plat
         </button>
@@ -86,8 +86,8 @@ export function StudioScreen({ settings }: StudioScreenProps) {
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-[11.5px] font-semibold transition ${
-                  filter === f.id ? "segmented-btn-active" : "pill-machined text-white/70"
+                className={`hit-44 shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  filter === f.id ? "segmented-btn-active" : "pill-machined text-white/75"
                 }`}
               >
                 {f.label}
@@ -134,7 +134,7 @@ export function StudioScreen({ settings }: StudioScreenProps) {
                   }`}
                 >
                   <span className="truncate">{ex.name}</span>
-                  <span className="shrink-0 tabular-nums text-[11px] text-white/40">
+                  <span className="shrink-0 tabular-nums text-xs text-white/55">
                     Tempo {ex.tempo}
                   </span>
                 </button>
@@ -160,7 +160,7 @@ export function StudioScreen({ settings }: StudioScreenProps) {
                   setCalcMode(m);
                   setSelectedStepIdx(Math.min(4, getPlateLadder(m, settings.equipment).length - 1));
                 }}
-                className={`segmented-btn ${calcMode === m ? "segmented-btn-active" : ""}`}
+                className={`segmented-btn hit-44 ${calcMode === m ? "segmented-btn-active" : ""}`}
               >
                 {lbl}
               </button>
@@ -210,8 +210,8 @@ export function StudioScreen({ settings }: StudioScreenProps) {
                           {formatWeightId(step.totalKg)}
                         </span>
                         <span
-                          className={`mt-1 truncate text-[10.5px] tabular-nums ${
-                            active ? "text-black/65" : "text-white/45"
+                          className={`mt-1 truncate text-xs tabular-nums ${
+                            active ? "text-black/70" : "text-white/55"
                           }`}
                         >
                           {step.recipeText}

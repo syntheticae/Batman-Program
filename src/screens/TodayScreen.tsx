@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, Check, ChevronDown, Play, Plus, RefreshCw } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, ChevronRight, Play, Plus, RefreshCw } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
+  Exercise,
   ExerciseSwap,
-  Measurement,
   MuscleGroup,
   Session,
   SetLog,
+  WorkoutDraft,
 } from "@/types/domain";
 import { EXERCISES_BY_ID } from "@/data/exercises";
 import {
@@ -18,8 +19,12 @@ import {
 } from "@/data/program";
 import { computeProteinTotal, computeReadinessScore } from "@/lib/engine/metrics";
 import { detectDeloadTrigger } from "@/lib/engine/progression";
+import { localIso } from "@/lib/date";
 import { ExerciseStage3D } from "@/components/three/ExerciseStage3D";
+import { ExercisePreviewSheet } from "@/components/ExercisePreviewSheet";
 import { GlassSheet } from "@/components/GlassSheet";
+import { ResumeBanner } from "@/components/ResumeBanner";
+import { WeekStrip } from "@/components/WeekStrip";
 import { triggerHaptic } from "@/lib/platform";
 
 interface TodayScreenProps {
@@ -27,9 +32,12 @@ interface TodayScreenProps {
   permanentSwaps: ExerciseSwap[];
   sessions: Session[];
   setLogs: SetLog[];
-  measurements: Measurement[];
   checkIns: CheckIn[];
-  onStartWorkout: (dayId: string, dateIso?: string) => void;
+  activeDraft?: WorkoutDraft;
+  onStartWorkout: (dayId: string, dateIso?: string, lightMode?: boolean) => void;
+  onResumeDraft: () => void;
+  onDiscardDraft: () => Promise<void>;
+  onFinalizeStaleDraft: () => Promise<void>;
   onOpenCustomLog: (defaultDayId: string) => void;
   onUpdateSettings: (next: AppSettings) => Promise<void>;
   onSaveCheckIn: (checkIn: CheckIn) => Promise<void>;
@@ -52,40 +60,23 @@ const MUSCLE_SHORT: Record<MuscleGroup, string> = {
   core: "Core",
 };
 
-function computeActiveStreak(sessions: Session[]): number {
-  const uniqueDates = Array.from(new Set(sessions.map((s) => s.date))).sort().reverse();
-  if (uniqueDates.length === 0) return 0;
-  let streak = 0;
-  const cursor = new Date();
-  for (let i = 0; i < 60; i++) {
-    const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
-    if (uniqueDates.includes(iso)) {
-      streak++;
-      cursor.setDate(cursor.getDate() - 1);
-    } else if (i === 0) {
-      // Allow streak through yesterday if today not logged yet
-      cursor.setDate(cursor.getDate() - 1);
-    } else {
-      break;
-    }
-  }
-  return streak;
-}
-
 export function TodayScreen({
   settings,
   permanentSwaps,
   sessions,
   setLogs,
-  measurements,
   checkIns,
+  activeDraft,
   onStartWorkout,
+  onResumeDraft,
+  onDiscardDraft,
+  onFinalizeStaleDraft,
   onOpenCustomLog,
   onUpdateSettings,
   onSaveCheckIn,
   onCompleteRecovery,
 }: TodayScreenProps) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localIso();
   const scheduleMode = settings.scheduleMode ?? "calendar";
   const cycleIndex = (settings.cycleDayIndex ?? 0) % BASE_PROGRAM_DAYS.length;
 
@@ -94,6 +85,10 @@ export function TodayScreen({
 
   const [selectedDayId, setSelectedDayId] = useState(defaultDayId);
   const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [previewItem, setPreviewItem] = useState<{
+    exercise: Exercise;
+    setsOverride?: number;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedDayId(defaultDayId);
@@ -146,15 +141,6 @@ export function TodayScreen({
       }),
     [sessions, setLogs, checkIns],
   );
-
-  const streakDays = useMemo(() => computeActiveStreak(sessions), [sessions]);
-  const latestWaistCm = useMemo(() => {
-    const sorted = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
-    return sorted[sorted.length - 1]?.waistCm;
-  }, [measurements]);
-  const waistGap = latestWaistCm
-    ? Math.max(0, Math.round((latestWaistCm - settings.profile.targetWaistCm) * 10) / 10)
-    : null;
 
   const resolvedExercises = useMemo(
     () =>
@@ -234,23 +220,27 @@ export function TodayScreen({
   const sessionIndexLabel =
     scheduleMode === "cycle" ? `Sesi ${day.dayIndex + 1}/7` : day.shortDay;
 
+  const activeReadinessScore = todayCheckIn?.readinessScore ?? readiness.score;
+  const readinessShort =
+    activeReadinessScore >= 70 ? "Siap" : activeReadinessScore >= 55 ? "Sedang" : "Rendah";
+
+  // Dynamic hero: animates the first exercise of a workout day; standing pose on recovery days
+  const heroPresetId = day.isRecovery
+    ? "idle_vtaper"
+    : resolvedExercises[0]?.exercise.posePresetId ?? "idle_vtaper";
+
   return (
     <div className="app-scroll-shell flex flex-col justify-between">
       <div className="space-y-3">
-        {/* Clean 1-line top bar */}
+        {/* Clean 1-line top bar with labeled readiness pill */}
         <header className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="font-serif-hero truncate text-[34px] leading-none text-white">
               {day.title}
             </h1>
-            <p className="mt-1 truncate text-xs tabular-nums text-white/45">
+            <p className="mt-1 truncate text-xs tabular-nums text-white/55">
               {sessionIndexLabel} · ±{day.estMinutes} mnt
-              {streakDays > 0 ? ` · ${streakDays} hr` : ""}
-              {waistGap !== null && waistGap > 0
-                ? ` · −${String(waistGap).replace(".", ",")} cm`
-                : doneToday
-                  ? " · Selesai"
-                  : ""}
+              {doneToday ? " · Selesai" : ""}
             </p>
           </div>
           <div className="relative flex shrink-0 items-center gap-2">
@@ -259,9 +249,11 @@ export function TodayScreen({
               aria-label="Pilih hari"
               aria-expanded={dayPickerOpen}
               onClick={() => setDayPickerOpen((v) => !v)}
-              className="pill-machined inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3.5 text-xs font-semibold tracking-wide text-white"
+              className="pill-machined hit-44 inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3 text-xs font-semibold tracking-wide text-white"
             >
-              <span>{scheduleMode === "cycle" ? `S${day.dayIndex + 1}` : selectedDayId.toUpperCase()}</span>
+              <span>
+                {scheduleMode === "cycle" ? `S${day.dayIndex + 1}` : selectedDayId.toUpperCase()}
+              </span>
               <ChevronDown
                 size={13}
                 className={`text-white/60 transition-transform duration-200 ${dayPickerOpen ? "rotate-180" : ""}`}
@@ -270,10 +262,13 @@ export function TodayScreen({
             <button
               type="button"
               onClick={() => setCheckInOpen(true)}
-              aria-label="Check-in kesiapan harian"
-              className="glass-circle h-10 w-10 font-serif-hero tabular-nums text-[19px] text-white"
+              aria-label={`Check-in kesiapan harian: ${activeReadinessScore} (${readinessShort})`}
+              className="pill-machined hit-44 inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3 text-white"
             >
-              {todayCheckIn?.readinessScore ?? readiness.score}
+              <span className="font-serif-hero tabular-nums text-[19px] leading-none">
+                {activeReadinessScore}
+              </span>
+              <span className="text-xs font-medium text-white/60">{readinessShort}</span>
             </button>
 
             {dayPickerOpen && (
@@ -302,16 +297,16 @@ export function TodayScreen({
                             void onUpdateSettings({ ...settings, cycleDayIndex: d.dayIndex });
                           }
                         }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs transition ${
                           active
                             ? "segmented-btn-active"
-                            : "text-white/80 hover:bg-white/[0.06]"
+                            : "text-white/85 hover:bg-white/[0.06]"
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <span
-                            className={`w-7 shrink-0 text-[10.5px] font-bold tracking-wider ${
-                              active ? "text-black/70" : "text-white/40"
+                            className={`w-8 shrink-0 text-xs font-bold tracking-wider ${
+                              active ? "text-black/70" : "text-white/50"
                             }`}
                           >
                             {scheduleMode === "cycle" ? `S${d.dayIndex + 1}` : d.shortDay}
@@ -327,13 +322,13 @@ export function TodayScreen({
                     type="button"
                     role="menuitem"
                     onClick={() => void toggleScheduleMode()}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-white/80 hover:bg-white/[0.07]"
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-white/85 hover:bg-white/[0.07]"
                   >
                     <span className="flex items-center gap-2">
                       <RefreshCw size={13} className="shrink-0 text-white/60" />
                       <span>{scheduleMode === "cycle" ? "Mode Siklus Aktif" : "Aktifkan Siklus Fleksibel"}</span>
                     </span>
-                    <span className="text-[10px] text-white/45">
+                    <span className="text-xs text-white/55">
                       {scheduleMode === "cycle" ? "1→7" : "Hari"}
                     </span>
                   </button>
@@ -344,9 +339,9 @@ export function TodayScreen({
                       setDayPickerOpen(false);
                       onOpenCustomLog(selectedDayId);
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-white/95 hover:bg-white/[0.07]"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/[0.07]"
                   >
-                    <CalendarPlus size={14} className="shrink-0 text-white/70" />
+                    <CalendarPlus size={14} className="shrink-0 text-white/75" />
                     <span>Catat tanggal lain…</span>
                   </button>
                 </div>
@@ -355,55 +350,142 @@ export function TodayScreen({
           </div>
         </header>
 
-        {deloadStatus.recommended && (
-          <div className="truncate text-[11px] text-white/70">
-            Deload disarankan · {deloadStatus.reasons[0]}
-          </div>
-        )}
-
-        {/* Full-bleed sculpted 3D hero */}
-        <ExerciseStage3D
-          posePresetId="idle_vtaper"
-          primaryMuscles={primaryMuscles}
-          secondaryMuscles={secondaryMuscles}
-          height={318}
-          compact
+        {/* Borderless 7-day monochrome week strip */}
+        <WeekStrip
+          sessionDates={sessions.map((s) => s.date)}
+          selectedDayId={selectedDayId}
+          onSelectDay={(id) => {
+            setSelectedDayId(id);
+            void triggerHaptic("selection");
+          }}
         />
 
-        <div className="-mt-2 text-center text-[11px] tracking-wide text-white/45">
+        {/* Crash-safe draft resume banner (single primary CTA lives at bottom) */}
+        {activeDraft && (
+          <ResumeBanner
+            draft={activeDraft}
+            onDiscard={() => void onDiscardDraft()}
+            onFinalizeStale={() => void onFinalizeStaleDraft()}
+          />
+        )}
+
+        {/* Opt-in Adaptive Readiness / Deload bar (never auto-mutates!) */}
+        {!day.isRecovery && activeReadinessScore < 55 ? (
+          <div className="surface-ghost flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-xs">
+            <span className="truncate text-white/80">
+              Kesiapan rendah ({activeReadinessScore}) · kurangi 1 set tiap gerakan?
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void triggerHaptic("medium");
+                onStartWorkout(day.id, undefined, true);
+              }}
+              className="pill-machined hit-44 shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Versi ringan
+            </button>
+          </div>
+        ) : deloadStatus.recommended && settings.activeBlock !== "deload" ? (
+          <div className="surface-ghost flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-xs">
+            <span className="truncate text-white/80">
+              Deload disarankan · {deloadStatus.reasons[0]}
+            </span>
+            <button
+              type="button"
+              onClick={() => void onUpdateSettings({ ...settings, activeBlock: "deload" })}
+              className="pill-machined hit-44 shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Pakai Deload
+            </button>
+          </div>
+        ) : null}
+
+        {/* Full-bleed sculpted 3D hero (unmounts cleanly when preview sheet opens -> max 1 WebGL context) */}
+        {!previewItem ? (
+          <ExerciseStage3D
+            posePresetId={heroPresetId}
+            primaryMuscles={primaryMuscles}
+            secondaryMuscles={secondaryMuscles}
+            height={292}
+            compact
+          />
+        ) : (
+          <div style={{ height: 292 }} />
+        )}
+
+        <div className="-mt-2 text-center text-xs tracking-wide text-white/55">
           {muscleLine}
         </div>
 
-        {/* Borderless 1-line exercise rows */}
+        {/* Borderless tappable 1-line exercise rows (tap to open 3D preview sheet!) */}
         <section className="pt-1">
           {day.isRecovery && day.recoveryChecklist ? (
             day.recoveryChecklist.map((line, i) => (
               <div
                 key={i}
-                className="hairline-b truncate py-2.5 text-[13px] text-white/80 last:border-0"
+                className="hairline-b truncate py-2.5 text-[13px] text-white/85 last:border-0"
               >
                 {line}
               </div>
             ))
           ) : (
             resolvedExercises.map(({ slot, exercise }, idx) => (
-              <div
+              <button
                 key={`${slot.slotId}-${idx}`}
-                className="hairline-b flex items-center justify-between gap-3 py-2.5 text-[13px] last:border-0"
+                type="button"
+                onClick={() => {
+                  void triggerHaptic("selection");
+                  setPreviewItem({ exercise, setsOverride: slot.setsOverride });
+                }}
+                className="hairline-b flex min-h-[44px] w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] transition active:opacity-70 last:border-0"
               >
                 <span className="truncate text-white/90">{exercise.name}</span>
-                <span className="shrink-0 tabular-nums text-xs text-white/45">
-                  {slot.setsOverride ?? exercise.defaultSets}×{exercise.repRange[0]}–{exercise.repRange[1]}
+                <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-xs text-white/55">
+                  <span>
+                    {slot.setsOverride ?? exercise.defaultSets}×{exercise.repRange[0]}–{exercise.repRange[1]}
+                  </span>
+                  <ChevronRight size={13} className="text-white/45" />
                 </span>
-              </div>
+              </button>
             ))
           )}
         </section>
       </div>
 
-      {/* Slim 44px Primary Action Deck */}
+      {/* Slim 44px Primary Action Deck (3 clear states, strictly 1 primary CTA) */}
       <div className="pt-4">
-        {day.isRecovery ? (
+        {activeDraft ? (
+          <button
+            type="button"
+            onClick={() => {
+              void triggerHaptic("medium");
+              onResumeDraft();
+            }}
+            className="glass-btn-primary w-full"
+          >
+            <Play size={14} fill="currentColor" />
+            <span>Lanjutkan latihan</span>
+          </button>
+        ) : doneToday ? (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => onStartWorkout(day.id)}
+              className="glass-btn-quiet w-full"
+            >
+              <Check size={15} />
+              <span>Sesi selesai</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenCustomLog(day.id)}
+              className="hit-44 flex w-full items-center justify-center py-1 text-xs font-medium text-white/55 hover:text-white"
+            >
+              Catat sesi tambahan
+            </button>
+          </div>
+        ) : day.isRecovery ? (
           <div className="flex gap-2.5">
             <button
               type="button"
@@ -441,6 +523,13 @@ export function TodayScreen({
         )}
       </div>
 
+      {/* Exercise 3D Preview Sheet */}
+      <ExercisePreviewSheet
+        exercise={previewItem?.exercise ?? null}
+        setsOverride={previewItem?.setsOverride}
+        onClose={() => setPreviewItem(null)}
+      />
+
       {/* Check-in & Protein Sheet */}
       <GlassSheet
         open={checkInOpen}
@@ -459,15 +548,17 @@ export function TodayScreen({
             <div className="flex gap-2">
               <button
                 type="button"
+                aria-label="Kurangi jam tidur"
                 onClick={() => setSleepHours((v) => Math.max(3, v - 0.5))}
-                className="glass-circle h-9 w-9 text-base"
+                className="glass-circle hit-44 h-10 w-10 text-base"
               >
                 −
               </button>
               <button
                 type="button"
+                aria-label="Tambah jam tidur"
                 onClick={() => setSleepHours((v) => Math.min(11, v + 0.5))}
-                className="glass-circle h-9 w-9 text-base"
+                className="glass-circle hit-44 h-10 w-10 text-base"
               >
                 +
               </button>
@@ -519,14 +610,14 @@ export function TodayScreen({
               <button
                 type="button"
                 onClick={() => setSteps((s) => Math.max(0, s - 1000))}
-                className="pill-machined rounded-xl px-3 py-1.5 font-semibold text-white/90"
+                className="pill-machined hit-44 rounded-xl px-3 py-2 font-semibold text-white/90"
               >
                 −1rb
               </button>
               <button
                 type="button"
                 onClick={() => setSteps((s) => s + 1000)}
-                className="pill-machined rounded-xl px-3 py-1.5 font-semibold text-white/90"
+                className="pill-machined hit-44 rounded-xl px-3 py-2 font-semibold text-white/90"
               >
                 +1rb
               </button>
@@ -548,28 +639,30 @@ export function TodayScreen({
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
+                      aria-label={`Kurangi ${p.label}`}
                       onClick={() =>
                         setProteinCounts((prev) => ({
                           ...prev,
                           [p.id]: Math.max(0, (prev[p.id] ?? 0) - 1),
                         }))
                       }
-                      className="glass-circle h-7 w-7"
+                      className="glass-circle hit-44 h-8 w-8"
                     >
                       −
                     </button>
-                    <span className="w-4 text-center tabular-nums">{cnt}</span>
+                    <span className="w-5 text-center tabular-nums">{cnt}</span>
                     <button
                       type="button"
+                      aria-label={`Tambah ${p.label}`}
                       onClick={() =>
                         setProteinCounts((prev) => ({
                           ...prev,
                           [p.id]: (prev[p.id] ?? 0) + 1,
                         }))
                       }
-                      className="glass-circle h-7 w-7"
+                      className="glass-circle hit-44 h-8 w-8"
                     >
-                      <Plus size={11} />
+                      <Plus size={12} />
                     </button>
                   </div>
                 </div>

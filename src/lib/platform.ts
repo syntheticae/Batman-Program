@@ -7,6 +7,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 
 let wakeLockSentinel: WakeLockSentinel | null = null;
 const REST_NOTIF_ID = 2601;
+const MEASURE_REMINDER_NOTIF_ID = 2602;
 
 export async function triggerHaptic(
   type: "light" | "medium" | "success" | "selection",
@@ -107,6 +108,28 @@ export async function cancelRestNotification(): Promise<void> {
   }
 }
 
+export async function scheduleWeeklyMeasureReminder(enabled: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: MEASURE_REMINDER_NOTIF_ID }] });
+    if (!enabled) return;
+    const perm = await LocalNotifications.requestPermissions();
+    if (perm.display !== "granted") return;
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: MEASURE_REMINDER_NOTIF_ID,
+          title: "Batman · Ukur pagi mingguan",
+          body: "Ukur pinggang, bahu, dan lengan sebelum makan pagi.",
+          schedule: { on: { weekday: 1, hour: 7, minute: 0 }, repeats: true },
+        },
+      ],
+    });
+  } catch {
+    // ignore
+  }
+}
+
 export async function shareOrDownloadText(
   filename: string,
   content: string,
@@ -153,16 +176,44 @@ export async function shareOrDownloadText(
   return "downloaded";
 }
 
-export async function writeAutoBackupFile(json: string): Promise<boolean> {
+export async function writeAutoBackupFile(json: string, dateIso?: string): Promise<boolean> {
   try {
     if (Capacitor.isNativePlatform()) {
       await Filesystem.writeFile({
-        path: "Batman/backup.json",
+        path: "Batman/backup-latest.json",
         data: json,
         directory: Directory.Documents,
         encoding: Encoding.UTF8,
         recursive: true,
       });
+      if (dateIso) {
+        await Filesystem.writeFile({
+          path: `Batman/backup-${dateIso}.json`,
+          data: json,
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8,
+          recursive: true,
+        });
+        try {
+          const listing = await Filesystem.readdir({
+            path: "Batman",
+            directory: Directory.Documents,
+          });
+          const dated = listing.files
+            .map((f) => f.name)
+            .filter((name) => /^backup-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+            .sort()
+            .reverse();
+          for (const stale of dated.slice(7)) {
+            await Filesystem.deleteFile({
+              path: `Batman/${stale}`,
+              directory: Directory.Documents,
+            });
+          }
+        } catch {
+          // best-effort rolling rotation
+        }
+      }
       return true;
     }
     localStorage.setItem("batman.autobackup.v1", json);

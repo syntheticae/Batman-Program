@@ -175,9 +175,9 @@ export function PlateStackDiagram({ step, compact = false }: PlateStackDiagramPr
       </svg>
 
       {compact ? (
-        <div className="min-w-0 text-right text-[11px] tabular-nums">
-          <div className="truncate font-semibold text-white/85">{step.recipeText}</div>
-          <div className="truncate text-[10px] text-white/45">
+        <div className="min-w-0 text-right text-xs tabular-nums">
+          <div className="truncate font-semibold text-white/90">{step.recipeText}</div>
+          <div className="truncate text-xs text-white/55">
             Plat {formatWeightId(step.plateKg)} + {formatWeightId(step.handleKg)}
           </div>
         </div>

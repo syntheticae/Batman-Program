@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CalendarPlus, Check, ChevronDown, Trash2 } from "lucide-react";
+import { Bell, Calendar, CalendarPlus, Check, ChevronDown, Trash2 } from "lucide-react";
 import type {
   AppSettings,
   Measurement,
@@ -19,13 +19,14 @@ import {
   computeWeeklyMuscleVolume,
 } from "@/lib/engine/progression";
 import { formatWeightId } from "@/lib/engine/plates";
+import { localIso, nextSundayInfo, offsetLocalIso } from "@/lib/date";
 import {
   DotMatrixBar,
   MonochromeChart,
   MonochromeHeatmap,
 } from "@/components/MonochromeChart";
 import { ProgressPhotosSection } from "@/components/ProgressPhotosSection";
-import { triggerHaptic } from "@/lib/platform";
+import { scheduleWeeklyMeasureReminder, triggerHaptic } from "@/lib/platform";
 
 interface ProgressScreenProps {
   settings: AppSettings;
@@ -36,6 +37,7 @@ interface ProgressScreenProps {
   onAddMeasurement: (m: Measurement) => Promise<void>;
   onAddPhoto: (p: ProgressPhoto) => Promise<void>;
   onDeletePhoto: (id: string) => Promise<void>;
+  onUpdateSettings: (next: AppSettings) => Promise<void>;
   onOpenCustomLog: () => void;
   onDeleteSession: (sessionId: string) => Promise<void>;
 }
@@ -49,6 +51,7 @@ export function ProgressScreen({
   onAddMeasurement,
   onAddPhoto,
   onDeletePhoto,
+  onUpdateSettings,
   onOpenCustomLog,
   onDeleteSession,
 }: ProgressScreenProps) {
@@ -60,6 +63,7 @@ export function ProgressScreen({
   );
   const latestM = sortedM[sortedM.length - 1];
 
+  const [measureDate, setMeasureDate] = useState(() => localIso());
   const [unit, setUnit] = useState<"in" | "cm">("in");
   const [waistVal, setWaistVal] = useState(() => String(latestM?.waistIn ?? 35));
   const [armVal, setArmVal] = useState(() => String(latestM?.armIn ?? 13));
@@ -104,7 +108,7 @@ export function ProgressScreen({
     await triggerHaptic("success");
     await onAddMeasurement({
       id: `m-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: measureDate || localIso(),
       waistCm: w.cm,
       waistIn: w.ins,
       armCm: arm.cm,
@@ -175,15 +179,36 @@ export function ProgressScreen({
         break;
       }
     }
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 6);
-    const cutoffIso = cutoff.toISOString().slice(0, 10);
+    const cutoffIso = offsetLocalIso(-6);
     const last7Count = new Set(sessions.filter((s) => s.date >= cutoffIso).map((s) => s.date)).size;
     const gap = latestM
       ? Math.max(0, Math.round((latestM.waistCm - settings.profile.targetWaistCm) * 10) / 10)
       : null;
     return { streak, last7Count, gap };
   }, [sessions, latestM, settings.profile.targetWaistCm]);
+
+  const upcomingSunday = useMemo(() => nextSundayInfo(), []);
+  const reminderOn = Boolean(settings.weeklyMeasureReminder);
+
+  const toggleMeasureReminder = async () => {
+    const next = !reminderOn;
+    await triggerHaptic("selection");
+    await scheduleWeeklyMeasureReminder(next);
+    await onUpdateSettings({ ...settings, weeklyMeasureReminder: next });
+  };
+
+  const formatDeltaHint = (raw: string, prevIn?: number, prevCm?: number, isWeight = false) => {
+    const prev = isWeight ? prevCm : unit === "in" ? prevIn : prevCm;
+    if (prev === undefined) return "Belum ada data sebelumnya";
+    const unitLabel = isWeight ? "kg" : unit;
+    const prevFmt = String(prev).replace(".", ",");
+    const cur = Number.parseFloat(raw.replace(",", "."));
+    if (!Number.isFinite(cur) || cur <= 0) return `Terakhir ${prevFmt} ${unitLabel}`;
+    const diff = Math.round((cur - prev) * 10) / 10;
+    const diffStr =
+      diff === 0 ? "±0" : `${diff > 0 ? "+" : ""}${String(diff).replace(".", ",")}`;
+    return `Terakhir ${prevFmt} ${unitLabel} · ${diffStr}`;
+  };
 
   return (
     <div className="app-scroll-shell space-y-5">
@@ -192,7 +217,7 @@ export function ProgressScreen({
         <button
           type="button"
           onClick={onOpenCustomLog}
-          className="pill-machined inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3.5 text-xs font-semibold text-white"
+          className="pill-machined hit-44 inline-flex h-10 items-center gap-1.5 rounded-[14px] px-3.5 text-xs font-semibold text-white"
         >
           <CalendarPlus size={14} className="text-white/75" />
           <span>Catat sesi</span>
@@ -211,7 +236,7 @@ export function ProgressScreen({
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`segmented-btn ${subTab === id ? "segmented-btn-active" : ""}`}
+            className={`segmented-btn hit-44 ${subTab === id ? "segmented-btn-active" : ""}`}
           >
             {lbl}
           </button>
@@ -224,27 +249,27 @@ export function ProgressScreen({
           <div className="hairline-b grid grid-cols-3 gap-3 pb-4 pt-1">
             <div>
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
-                {milestones.streak} <span className="font-ui text-xs text-white/45">hr</span>
+                {milestones.streak} <span className="font-ui text-xs text-white/55">hr</span>
               </div>
-              <div className="mt-1 text-[11px] text-white/45">Streak aktif</div>
+              <div className="mt-1 text-xs text-white/55">Streak aktif</div>
             </div>
             <div>
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
                 {milestones.last7Count}/7
               </div>
-              <div className="mt-1 text-[11px] text-white/45">7 hari terakhir</div>
+              <div className="mt-1 text-xs text-white/55">7 hari terakhir</div>
             </div>
             <div className="text-right">
               <div className="font-serif-hero tabular-nums text-[30px] leading-none text-white">
                 {milestones.gap !== null ? `−${String(milestones.gap).replace(".", ",")}` : "—"}
-                <span className="font-ui text-xs text-white/45"> cm</span>
+                <span className="font-ui text-xs text-white/55"> cm</span>
               </div>
-              <div className="mt-1 text-[11px] text-white/45">Ke target 85</div>
+              <div className="mt-1 text-xs text-white/55">Ke target 85</div>
             </div>
           </div>
 
           {plateau.plateaued && plateau.message && (
-            <div className="pt-2 text-xs text-white/75">{plateau.message}</div>
+            <div className="pt-2 text-xs text-white/80">{plateau.message}</div>
           )}
 
           <MonochromeChart
@@ -256,31 +281,108 @@ export function ProgressScreen({
             targetLabel="Target 85"
           />
 
-          <MonochromeChart
-            title="Lebar Bahu"
-            subtitle="Tren tersendiri · tanpa rasio pinggang"
-            unit="cm"
-            points={sortedM
-              .filter((m) => m.shoulderWidthCm)
-              .map((m) => ({ date: m.date, value: m.shoulderWidthCm! }))}
-          />
+          {/* When < 2 measurements: compact baseline + Sunday reminder card instead of 3 empty charts! */}
+          {sortedM.length < 2 ? (
+            <div className="hairline-b py-4 space-y-3.5">
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <div className="text-xs text-white/55">Lebar Bahu</div>
+                  <div className="font-serif-hero tabular-nums text-2xl text-white">
+                    {latestM?.shoulderWidthCm
+                      ? `${String(latestM.shoulderWidthCm).replace(".", ",")} cm`
+                      : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-white/55">Lengan ({settings.protocol.armState ?? "rileks"})</div>
+                  <div className="font-serif-hero tabular-nums text-2xl text-white">
+                    {latestM?.armCm ? `${String(latestM.armCm).replace(".", ",")} cm` : "—"}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-white/55">Berat</div>
+                  <div className="font-serif-hero tabular-nums text-2xl text-white">
+                    {latestM?.weightKg ? `${String(latestM.weightKg).replace(".", ",")} kg` : "—"}
+                  </div>
+                </div>
+              </div>
 
-          <MonochromeChart
-            title="Lingkar Lengan"
-            subtitle={`${settings.protocol.armState ?? "rileks"} · ${settings.protocol.armSide ?? "kanan"}`}
-            unit="cm"
-            points={sortedM.filter((m) => m.armCm).map((m) => ({ date: m.date, value: m.armCm! }))}
-          />
+              <div className="surface-ghost rounded-2xl p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-white">
+                      Ukur ulang · {upcomingSunday.label}
+                    </div>
+                    <div className="mt-0.5 text-white/55">
+                      Kurva bahu, lengan & berat aktif setelah catatan ke-2.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={reminderOn}
+                    aria-label="Aktifkan pengingat ukur Minggu 07:00"
+                    onClick={() => void toggleMeasureReminder()}
+                    className={`hit-44 relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                      reminderOn ? "bg-white" : "bg-white/15"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform ${
+                        reminderOn ? "translate-x-5 bg-black" : "translate-x-0 bg-white/80"
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-white/55">
+                    <Bell size={13} />
+                    <span>Pengingat Minggu 07:00 {reminderOn ? "aktif" : "nonaktif"}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSubTab("measure")}
+                    className="hit-44 font-semibold text-white underline"
+                  >
+                    Catat sekarang
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <MonochromeChart
+                title="Lebar Bahu"
+                subtitle="Tren tersendiri · tanpa rasio pinggang"
+                unit="cm"
+                points={sortedM
+                  .filter((m) => m.shoulderWidthCm)
+                  .map((m) => ({ date: m.date, value: m.shoulderWidthCm! }))}
+              />
 
-          {sortedM.some((m) => m.chestCm) && (
-            <MonochromeChart
-              title="Lingkar Dada"
-              unit="cm"
-              points={sortedM.filter((m) => m.chestCm).map((m) => ({ date: m.date, value: m.chestCm! }))}
-            />
+              <MonochromeChart
+                title="Lingkar Lengan"
+                subtitle={`${settings.protocol.armState ?? "rileks"} · ${settings.protocol.armSide ?? "kanan"}`}
+                unit="cm"
+                points={sortedM.filter((m) => m.armCm).map((m) => ({ date: m.date, value: m.armCm! }))}
+              />
+
+              {sortedM.some((m) => m.chestCm) && (
+                <MonochromeChart
+                  title="Lingkar Dada"
+                  unit="cm"
+                  points={sortedM.filter((m) => m.chestCm).map((m) => ({ date: m.date, value: m.chestCm! }))}
+                />
+              )}
+
+              <MonochromeChart
+                title="Berat Badan"
+                subtitle="Garis putus = rata-rata 7 hari"
+                unit="kg"
+                points={weightTrend}
+              />
+            </>
           )}
-
-          <MonochromeChart title="Berat Badan" subtitle="Garis putus = rata-rata 7 hari" unit="kg" points={weightTrend} />
 
           {/* Dot-matrix weekly muscle volume (Ref #2 aesthetic) */}
           <div className="hairline-b py-4 space-y-1">
@@ -297,14 +399,14 @@ export function ProgressScreen({
             <div className="hairline-b py-4 space-y-2.5">
               <div className="flex items-baseline justify-between">
                 <span className="text-sm font-semibold text-white">Rekor Plat (PR)</span>
-                <span className="text-[11px] text-white/40">Beban plat · e1RM</span>
+                <span className="text-xs text-white/55">Beban plat · e1RM</span>
               </div>
               {topE1rms.map((row) => (
                 <div key={row.name} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate text-white/80">{row.name}</span>
+                  <span className="truncate text-white/85">{row.name}</span>
                   <span className="shrink-0 tabular-nums text-white">
                     {formatWeightId(row.plateKg)}×{row.reps}{" "}
-                    <span className="text-white/40">({formatWeightId(row.e1rm)})</span>
+                    <span className="text-white/55">({formatWeightId(row.e1rm)})</span>
                   </span>
                 </div>
               ))}
@@ -320,7 +422,7 @@ export function ProgressScreen({
           <div className="pt-4">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-semibold text-white">Riwayat Sesi</span>
-              <span className="text-[11px] tabular-nums text-white/40">
+              <span className="text-xs tabular-nums text-white/55">
                 {sessions.length} sesi tercatat
               </span>
             </div>
@@ -331,30 +433,30 @@ export function ProgressScreen({
                 const logsForSess = setLogs.filter((l) => l.sessionId === sess.id);
                 const open = expandedSessionId === sess.id;
                 return (
-                  <div key={sess.id} className="hairline-b py-3 last:border-0">
+                  <div key={sess.id} className="hairline-b py-2 last:border-0">
                     <button
                       type="button"
                       onClick={() => setExpandedSessionId(open ? null : sess.id)}
-                      className="flex w-full items-center justify-between gap-2 text-left"
+                      className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-white">
                           {sess.dayTitle}
                         </div>
-                        <div className="mt-0.5 text-[11px] tabular-nums text-white/45">
+                        <div className="mt-0.5 text-xs tabular-nums text-white/55">
                           {sess.date} · {logsForSess.length > 0 ? `${logsForSess.length} set` : "Pemulihan"}
                         </div>
                       </div>
                       <ChevronDown
-                        size={14}
-                        className={`shrink-0 text-white/40 transition-transform ${open ? "rotate-180" : ""}`}
+                        size={15}
+                        className={`shrink-0 text-white/50 transition-transform ${open ? "rotate-180" : ""}`}
                       />
                     </button>
 
                     {open && (
-                      <div className="mt-2.5 space-y-1.5 pl-1 text-xs">
+                      <div className="mt-2 space-y-1.5 pl-1 text-xs">
                         {logsForSess.map((l) => (
-                          <div key={l.id} className="flex items-center justify-between gap-2 text-white/70">
+                          <div key={l.id} className="flex items-center justify-between gap-2 text-white/75">
                             <span className="truncate">
                               {EXERCISES_BY_ID[l.exerciseId]?.name ?? l.exerciseId} · Set {l.setNumber}
                             </span>
@@ -364,15 +466,15 @@ export function ProgressScreen({
                           </div>
                         ))}
                         {sess.notes && (
-                          <div className="text-[11px] text-white/45">{sess.notes}</div>
+                          <div className="text-xs text-white/55">{sess.notes}</div>
                         )}
                         <div className="pt-1">
                           <button
                             type="button"
                             onClick={() => void onDeleteSession(sess.id)}
-                            className="inline-flex items-center gap-1 text-[11px] text-white/45 hover:text-white"
+                            className="hit-44 inline-flex items-center gap-1.5 py-1 text-xs text-white/60 hover:text-white"
                           >
-                            <Trash2 size={12} />
+                            <Trash2 size={13} />
                             <span>Hapus sesi ini</span>
                           </button>
                         </div>
@@ -388,17 +490,25 @@ export function ProgressScreen({
       {subTab === "measure" && (
         <form onSubmit={(e) => void handleSaveMeasure(e)} className="space-y-5">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate text-white/50">
-              {settings.protocol.armState ?? "rileks"} ({settings.protocol.armSide ?? "kanan"}) ·{" "}
-              {settings.protocol.waistPoint ?? "pusar"}
-            </span>
-            <div className="segmented-track grid-cols-2 shrink-0 p-0.5 text-[11px]">
+            <label className="pill-machined hit-44 relative inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3 font-medium text-white/90">
+              <Calendar size={14} className="text-white/65" />
+              <span className="tabular-nums">{measureDate}</span>
+              <input
+                type="date"
+                aria-label="Tanggal pengukuran"
+                value={measureDate}
+                max={localIso()}
+                onChange={(e) => e.target.value && setMeasureDate(e.target.value)}
+                className="absolute inset-0 cursor-pointer opacity-0"
+              />
+            </label>
+            <div className="segmented-track grid-cols-2 shrink-0 p-0.5 text-xs">
               {(["in", "cm"] as const).map((u) => (
                 <button
                   key={u}
                   type="button"
                   onClick={() => switchUnit(u)}
-                  className={`segmented-btn px-3 py-1 ${unit === u ? "segmented-btn-active" : ""}`}
+                  className={`segmented-btn hit-44 px-3.5 py-1 ${unit === u ? "segmented-btn-active" : ""}`}
                 >
                   {u === "in" ? "Inci" : "cm"}
                 </button>
@@ -406,35 +516,43 @@ export function ProgressScreen({
             </div>
           </div>
 
+          <div className="text-xs text-white/55">
+            Protokol: {settings.protocol.armState ?? "rileks"} ({settings.protocol.armSide ?? "kanan"}) ·{" "}
+            {settings.protocol.waistPoint ?? "pusar"}
+          </div>
+
           <div className="text-xs">
             {(
               [
-                [`Pinggang (${unit})`, waistVal, setWaistVal, "35"],
-                [`Lengan atas (${unit})`, armVal, setArmVal, "13"],
-                [`Lebar bahu (${unit})`, shoulderVal, setShoulderVal, "16"],
-                [`Lingkar dada (${unit})`, chestVal, setChestVal, "Opsional"],
-                ["Berat badan (kg)", weightKg, setWeightKg, "65"],
+                [`Pinggang (${unit})`, waistVal, setWaistVal, "35", formatDeltaHint(waistVal, latestM?.waistIn, latestM?.waistCm)],
+                [`Lengan atas (${unit})`, armVal, setArmVal, "13", formatDeltaHint(armVal, latestM?.armIn, latestM?.armCm)],
+                [`Lebar bahu (${unit})`, shoulderVal, setShoulderVal, "16", formatDeltaHint(shoulderVal, latestM?.shoulderWidthIn, latestM?.shoulderWidthCm)],
+                [`Lingkar dada (${unit})`, chestVal, setChestVal, "Opsional", formatDeltaHint(chestVal, latestM?.chestIn, latestM?.chestCm)],
+                ["Berat badan (kg)", weightKg, setWeightKg, "65", formatDeltaHint(weightKg, undefined, latestM?.weightKg, true)],
               ] as const
-            ).map(([label, val, setter, ph]) => (
-              <div key={label} className="hairline-b flex items-center justify-between gap-3 py-3">
-                <span className="text-white/65">{label}</span>
+            ).map(([label, val, setter, ph, hint]) => (
+              <label key={label} className="hairline-b flex min-h-[52px] items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-[13px] text-white/85">{label}</div>
+                  <div className="truncate text-xs tabular-nums text-white/50">{hint}</div>
+                </div>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={val}
                   placeholder={ph}
                   onChange={(e) => setter(e.target.value)}
-                  className="w-24 bg-transparent text-right text-sm tabular-nums text-white placeholder:text-white/25 focus:outline-none"
+                  className="h-11 w-24 bg-transparent text-right text-base tabular-nums text-white placeholder:text-white/35 focus:outline-none"
                 />
-              </div>
+              </label>
             ))}
-            <div className="hairline-b py-3">
+            <div className="hairline-b py-2">
               <input
                 type="text"
                 value={mNote}
                 onChange={(e) => setMNote(e.target.value)}
                 placeholder="Catatan singkat (pagi sebelum makan)..."
-                className="w-full bg-transparent text-xs text-white placeholder:text-white/30 focus:outline-none"
+                className="h-11 w-full bg-transparent text-xs text-white placeholder:text-white/45 focus:outline-none"
               />
             </div>
           </div>

@@ -70,6 +70,10 @@
 	<string>Dark</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Batman menggunakan kamera untuk mengambil foto progres tubuh mingguan secara lokal.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeftRight, Check, Flame, Info, SkipForward, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, ArrowLeftRight, Check, Flame, Info, SkipForward, Trash2, X } from "lucide-react";
 import type {
   AppSettings,
   DiscomfortLevel,
@@ -8,6 +8,7 @@ import type {
   ExerciseSwap,
   Session,
   SetLog,
+  WorkoutDraft,
 } from "@/types/domain";
 import { EXERCISES_BY_ID } from "@/data/exercises";
 import { getProgramDayWithBlock, resolveSlotExerciseId } from "@/data/program";
@@ -17,6 +18,8 @@ import {
   getPlateLadder,
 } from "@/lib/engine/plates";
 import { detectPR, evaluateNextTarget } from "@/lib/engine/progression";
+import { computeRemainingSec, localIso } from "@/lib/date";
+import { clearActiveDraft, saveActiveDraft } from "@/db/batmanDb";
 import {
   cancelRestNotification,
   playToneChime,
@@ -39,6 +42,8 @@ const WARMUP_STEPS = [
 interface WorkoutScreenProps {
   dayId: string;
   sessionDate?: string;
+  initialDraft?: WorkoutDraft;
+  lightMode?: boolean;
   settings: AppSettings;
   permanentSwaps: ExerciseSwap[];
   historicalLogs: SetLog[];
@@ -47,7 +52,7 @@ interface WorkoutScreenProps {
     newLogs: SetLog[];
     newSwaps: ExerciseSwap[];
   }) => Promise<void>;
-  onCancel: () => void;
+  onCancel: (discarded: boolean) => void;
 }
 
 const MODE_LABEL: Record<EquipmentMode, string> = {
@@ -58,45 +63,64 @@ const MODE_LABEL: Record<EquipmentMode, string> = {
   bodyweight: "Berat Badan",
 };
 
-function shortExerciseLabel(name: string): string {
-  const cleaned = name
-    .replace(/\([^)]*\)/g, "")
-    .replace(/^(Standing|Seated|Floor|Kneeling|Leaning|Short-Barbell|Two-Arm|One-Arm)\s+/i, "")
-    .replace(/^DB\s+/i, "")
-    .trim();
-  const words = cleaned.split(/\s+/);
-  return words.slice(0, 2).join(" ") || name;
+function compactExerciseTitle(name: string): string {
+  const withoutParen = name.replace(/\s*\([^)]*\)/g, "").trim();
+  if (withoutParen.length <= 24) return withoutParen;
+  const trimmed = withoutParen.replace(/^(Standing|Seated|Bent-Over)\s+/i, "").trim();
+  return trimmed.length <= 26 ? trimmed : `${trimmed.slice(0, 25)}…`;
+}
+
+function recomputePRs(logs: SetLog[], historicalLogs: SetLog[]): SetLog[] {
+  const running = [...historicalLogs];
+  return logs.map((l) => {
+    const pr = detectPR(l, running);
+    const next = { ...l, isPR: pr.isPR };
+    running.push(next);
+    return next;
+  });
 }
 
 export function WorkoutScreen({
   dayId,
   sessionDate,
+  initialDraft,
+  lightMode = false,
   settings,
   permanentSwaps,
   historicalLogs,
   onFinishSession,
   onCancel,
 }: WorkoutScreenProps) {
-  const realTodayIso = new Date().toISOString().slice(0, 10);
-  const todayIso = sessionDate ?? realTodayIso;
+  const realTodayIso = localIso();
+  const todayIso = initialDraft?.sessionDate ?? sessionDate ?? realTodayIso;
   const isBackdated = todayIso !== realTodayIso;
-  const [sessionId] = useState(() => `sess-${Date.now()}`);
-  const [startedAt] = useState(() => new Date().toISOString());
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const isLightMode = initialDraft?.lightMode ?? lightMode;
+  const [sessionId] = useState(() => initialDraft?.sessionId ?? `sess-${Date.now()}`);
+  const [startedAt] = useState(() => initialDraft?.startedAt ?? new Date().toISOString());
+  const startedAtMs = useMemo(() => new Date(startedAt).getTime(), [startedAt]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const elapsedSec = Math.max(0, Math.floor((nowMs - startedAtMs) / 1000));
 
   const day = useMemo(
     () => getProgramDayWithBlock(dayId, settings.activeBlock),
     [dayId, settings.activeBlock],
   );
 
-  const [slotIndex, setSlotIndex] = useState(0);
-  const [sessionSwapsMap, setSessionSwapsMap] = useState<Record<string, string>>({});
-  const [swapRecords, setSwapRecords] = useState<ExerciseSwap[]>([]);
+  const [slotIndex, setSlotIndex] = useState(() => initialDraft?.slotIndex ?? 0);
+  const [sessionSwapsMap, setSessionSwapsMap] = useState<Record<string, string>>(
+    () => initialDraft?.sessionSwaps ?? {},
+  );
+  const [swapRecords, setSwapRecords] = useState<ExerciseSwap[]>(
+    () => initialDraft?.swapRecords ?? [],
+  );
   const [swapOpen, setSwapOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [exitOpen, setExitOpen] = useState(false);
   const [warmupOpen, setWarmupOpen] = useState(false);
   const [warmupDone, setWarmupDone] = useState<boolean[]>([false, false, false, false]);
-  const [warmupDismissed, setWarmupDismissed] = useState(false);
+  const [warmupDismissed, setWarmupDismissed] = useState(() =>
+    Boolean(initialDraft && initialDraft.loggedSets.length > 0),
+  );
 
   const currentSlot = day.slots[slotIndex] ?? day.slots[0];
   const currentExerciseId = resolveSlotExerciseId(
@@ -134,19 +158,34 @@ export function WorkoutScreen({
     [exercise, prevSetsForExercise, ladder],
   );
 
-  const [loggedSets, setLoggedSets] = useState<SetLog[]>([]);
+  const [loggedSets, setLoggedSets] = useState<SetLog[]>(() => initialDraft?.loggedSets ?? []);
   const currentExerciseLogged = loggedSets.filter((l) => l.exerciseId === exercise.id);
-  const targetSetsCount = currentSlot.setsOverride ?? exercise.defaultSets;
+  const baseSetsCount = currentSlot.setsOverride ?? exercise.defaultSets;
+  const targetSetsCount = isLightMode ? Math.max(1, baseSetsCount - 1) : baseSetsCount;
 
   const [plateKg, setPlateKg] = useState<number>(advice.targetPlateKg);
   const [reps, setReps] = useState<number>(advice.targetReps[0]);
   const [discomfort, setDiscomfort] = useState<DiscomfortLevel>("nyaman");
   const [discomfortNote, setDiscomfortNote] = useState("");
 
-  const [restLeft, setRestLeft] = useState<number>(0);
-  const [restTotal, setRestTotal] = useState<number>(0);
+  // Timestamp-based rest countdown (survives iOS background & screen lock)
+  const [restEndsAt, setRestEndsAt] = useState<number | undefined>(() => {
+    if (initialDraft?.restEndsAt && initialDraft.restEndsAt > Date.now()) {
+      return initialDraft.restEndsAt;
+    }
+    return undefined;
+  });
+  const [restTotal, setRestTotal] = useState<number>(() => initialDraft?.restTotalSec ?? 0);
+  const restLeft = computeRemainingSec(restEndsAt, nowMs);
+  const restChimedRef = useRef(false);
+
+  // Set edit / undo sheet state
+  const [editingSet, setEditingSet] = useState<SetLog | null>(null);
+  const [editPlateKg, setEditPlateKg] = useState(0);
+  const [editReps, setEditReps] = useState(8);
+
   const [summaryMode, setSummaryMode] = useState(false);
-  const [sessionNotes, setSessionNotes] = useState("");
+  const [sessionNotes, setSessionNotes] = useState(() => initialDraft?.notes ?? "");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -157,29 +196,71 @@ export function WorkoutScreen({
     setDiscomfortNote("");
   }, [exercise.id, activeMode, advice.targetPlateKg, advice.targetReps, ladder]);
 
+  // Accurate 250ms wall-clock tick + immediate re-sync when app resumes from lock screen
   useEffect(() => {
-    const t = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(t);
+    const sync = () => setNowMs(Date.now());
+    const id = setInterval(sync, 250);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("focus", sync);
+    };
   }, []);
 
   useEffect(() => {
-    if (restLeft <= 0) {
+    if (restEndsAt && restLeft > 0) {
+      restChimedRef.current = false;
+      void setKeepAwake(true);
+    } else if (restEndsAt && restLeft <= 0) {
+      if (!restChimedRef.current) {
+        restChimedRef.current = true;
+        playToneChime(740, 220);
+        void triggerHaptic("success");
+      }
+      setRestEndsAt(undefined);
       void setKeepAwake(false);
-      return;
+    } else {
+      void setKeepAwake(false);
     }
-    void setKeepAwake(true);
-    const id = setInterval(() => {
-      setRestLeft((r) => {
-        if (r <= 1) {
-          playToneChime(740, 220);
-          void triggerHaptic("success");
-          return 0;
-        }
-        return r - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [restLeft > 0]);
+  }, [restEndsAt, restLeft]);
+
+  // Persist active draft automatically to IndexedDB so iOS app kill never loses sets
+  useEffect(() => {
+    if (loggedSets.length === 0 && !initialDraft) return;
+    const draft: WorkoutDraft = {
+      id: "active",
+      dayId,
+      sessionDate: todayIso,
+      sessionId,
+      startedAt,
+      slotIndex,
+      loggedSets,
+      swapRecords,
+      sessionSwaps: sessionSwapsMap,
+      restEndsAt,
+      restTotalSec: restTotal,
+      lightMode: isLightMode,
+      notes: sessionNotes || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    void saveActiveDraft(draft);
+  }, [
+    dayId,
+    todayIso,
+    sessionId,
+    startedAt,
+    slotIndex,
+    loggedSets,
+    swapRecords,
+    sessionSwapsMap,
+    restEndsAt,
+    restTotal,
+    isLightMode,
+    sessionNotes,
+    initialDraft,
+  ]);
 
   const currentStep = useMemo(() => findClosestPlateStep(plateKg, ladder), [plateKg, ladder]);
   const stepIdx = ladder.findIndex((s) => s.plateKg === currentStep.plateKg);
@@ -220,16 +301,101 @@ export function WorkoutScreen({
 
     if (setNumber >= targetSetsCount && slotIndex < day.slots.length - 1) {
       setRestTotal(exercise.restSec);
-      setRestLeft(exercise.restSec);
+      setRestEndsAt(Date.now() + exercise.restSec * 1000);
       void scheduleRestNotification(exercise.restSec);
       setSlotIndex((i) => i + 1);
     } else if (setNumber >= targetSetsCount && slotIndex === day.slots.length - 1) {
       setSummaryMode(true);
     } else {
       setRestTotal(exercise.restSec);
-      setRestLeft(exercise.restSec);
+      setRestEndsAt(Date.now() + exercise.restSec * 1000);
       void scheduleRestNotification(exercise.restSec);
     }
+  };
+
+  const handleOpenEditSet = (setItem: SetLog) => {
+    setEditingSet(setItem);
+    setEditPlateKg(setItem.plateKg);
+    setEditReps(setItem.reps);
+  };
+
+  const handleSaveEditedSet = () => {
+    if (!editingSet) return;
+    const editLadder = getPlateLadder(editingSet.equipmentMode, settings.equipment);
+    const step = findClosestPlateStep(editPlateKg, editLadder);
+    setLoggedSets((prev) => {
+      const updated = prev.map((item) =>
+        item.id === editingSet.id
+          ? {
+              ...item,
+              plateKg: step.plateKg,
+              handleKg: step.handleKg,
+              totalKg: step.totalKg,
+              platesPerSide: step.platesPerSide,
+              reps: editReps,
+            }
+          : item,
+      );
+      return recomputePRs(updated, historicalLogs);
+    });
+    setEditingSet(null);
+    void triggerHaptic("selection");
+  };
+
+  const handleDeleteEditedSet = () => {
+    if (!editingSet) return;
+    setLoggedSets((prev) => {
+      const remaining = prev.filter((item) => item.id !== editingSet.id);
+      const counters: Record<string, number> = {};
+      const renumbered = remaining.map((item) => {
+        counters[item.exerciseId] = (counters[item.exerciseId] ?? 0) + 1;
+        return { ...item, setNumber: counters[item.exerciseId] };
+      });
+      return recomputePRs(renumbered, historicalLogs);
+    });
+    setEditingSet(null);
+    void triggerHaptic("light");
+  };
+
+  const handleExitRequest = () => {
+    if (loggedSets.length === 0 && !initialDraft) {
+      void cancelRestNotification();
+      void setKeepAwake(false);
+      onCancel(true);
+      return;
+    }
+    setExitOpen(true);
+  };
+
+  const handleExitKeepDraft = async () => {
+    await cancelRestNotification();
+    await setKeepAwake(false);
+    await saveActiveDraft({
+      id: "active",
+      dayId,
+      sessionDate: todayIso,
+      sessionId,
+      startedAt,
+      slotIndex,
+      loggedSets,
+      swapRecords,
+      sessionSwaps: sessionSwapsMap,
+      restEndsAt,
+      restTotalSec: restTotal,
+      lightMode: isLightMode,
+      notes: sessionNotes || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    setExitOpen(false);
+    onCancel(false);
+  };
+
+  const handleExitDiscard = async () => {
+    await cancelRestNotification();
+    await setKeepAwake(false);
+    await clearActiveDraft();
+    setExitOpen(false);
+    onCancel(true);
   };
 
   const handleSwapExercise = (
@@ -258,6 +424,7 @@ export function WorkoutScreen({
     try {
       await cancelRestNotification();
       await setKeepAwake(false);
+      await clearActiveDraft();
       await triggerHaptic("success");
       await onFinishSession({
         session: {
@@ -341,38 +508,70 @@ export function WorkoutScreen({
     );
   }
 
+  const nextUpLabel = useMemo(() => {
+    const nextSetNum = currentExerciseLogged.length + 1;
+    if (nextSetNum <= targetSetsCount) {
+      return `${compactExerciseTitle(exercise.name)} · Set ${nextSetNum}/${targetSetsCount}`;
+    }
+    const nextSlot = day.slots[slotIndex + 1];
+    if (!nextSlot) return "Siap selesaikan sesi";
+    const nextId = resolveSlotExerciseId(
+      nextSlot.slotId,
+      nextSlot.defaultExerciseId,
+      permanentSwaps,
+      sessionSwapsMap,
+    );
+    const nextEx = EXERCISES_BY_ID[nextId] ?? EXERCISES_BY_ID[nextSlot.defaultExerciseId];
+    const nextBase = nextSlot.setsOverride ?? nextEx.defaultSets;
+    const nextSets = isLightMode ? Math.max(1, nextBase - 1) : nextBase;
+    return `${compactExerciseTitle(nextEx.name)} ${nextSets}×${nextEx.repRange[0]}–${nextEx.repRange[1]}`;
+  }, [
+    currentExerciseLogged.length,
+    targetSetsCount,
+    exercise.name,
+    day.slots,
+    slotIndex,
+    permanentSwaps,
+    sessionSwapsMap,
+    isLightMode,
+  ]);
+
   return (
     <div className="app-scroll-shell flex flex-col justify-between pb-7">
-      {/* Top Floating Bar — Ref #1 minimal telemetry */}
+      {/* Top Floating Bar — Clean 44pt targets & explicit Selesai pill */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => {
-            void cancelRestNotification();
-            void setKeepAwake(false);
-            onCancel();
-          }}
+          onClick={handleExitRequest}
           aria-label="Keluar latihan"
-          className="glass-circle h-10 w-10 text-white"
+          className="glass-circle hit-44 h-10 w-10 text-white"
         >
           <X size={17} />
         </button>
 
-        <button
-          type="button"
-          onClick={() => setSummaryMode(true)}
-          className="tabular-nums text-xs font-medium tracking-wide text-white/75"
-        >
-          {isBackdated ? `${todayIso.slice(5)} · ` : ""}
-          {fmtTime(elapsedSec)} · {slotIndex + 1}/{day.slots.length} · Selesai
-        </button>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate tabular-nums text-xs font-medium tracking-wide text-white/75">
+            {isBackdated ? `${todayIso.slice(5)} · ` : ""}
+            {fmtTime(elapsedSec)}
+            {isLightMode ? " · Ringan" : ""}
+          </span>
+          {loggedSets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSummaryMode(true)}
+              className="pill-machined hit-44 rounded-full px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Selesai
+            </button>
+          )}
+        </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSwapOpen(true)}
             aria-label="Ganti gerakan"
-            className="glass-circle h-10 w-10 text-white/85"
+            className="glass-circle hit-44 h-10 w-10 text-white/85"
           >
             <ArrowLeftRight size={16} />
           </button>
@@ -380,7 +579,7 @@ export function WorkoutScreen({
             type="button"
             onClick={() => setInfoOpen(true)}
             aria-label="Panduan form"
-            className="glass-circle h-10 w-10 text-white/85"
+            className="glass-circle hit-44 h-10 w-10 text-white/85"
           >
             <Info size={16} />
           </button>
@@ -394,18 +593,18 @@ export function WorkoutScreen({
             <button
               type="button"
               onClick={() => setWarmupOpen(true)}
-              className="pill-machined flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-xs text-white/85"
+              className="pill-machined hit-44 flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs text-white/90"
             >
               <span className="inline-flex items-center gap-2 font-medium">
-                <Flame size={13} className="text-white/70" />
+                <Flame size={14} className="text-white/75" />
                 <span>Pemanasan bahu 2 menit</span>
               </span>
-              <span className="text-[11px] tabular-nums text-white/45">
+              <span className="text-xs tabular-nums text-white/55">
                 {warmupDone.filter(Boolean).length}/4
               </span>
             </button>
           ) : (
-            <div className="surface-ghost space-y-2 rounded-2xl p-3 text-xs">
+            <div className="surface-ghost space-y-2.5 rounded-2xl p-3.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-white">Pemanasan Sendi (2 mnt)</span>
                 <button
@@ -414,7 +613,7 @@ export function WorkoutScreen({
                     setWarmupOpen(false);
                     setWarmupDismissed(true);
                   }}
-                  className="text-[11px] text-white/55 hover:text-white"
+                  className="hit-44 text-xs font-medium text-white/65 hover:text-white"
                 >
                   Selesai
                 </button>
@@ -426,16 +625,16 @@ export function WorkoutScreen({
                   onClick={() =>
                     setWarmupDone((prev) => prev.map((v, j) => (j === idx ? !v : v)))
                   }
-                  className="flex w-full items-center gap-2.5 text-left"
+                  className="flex w-full items-center gap-2.5 py-0.5 text-left"
                 >
                   <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                       warmupDone[idx] ? "bg-white text-black" : "bg-white/12 text-transparent"
                     }`}
                   >
-                    <Check size={10} strokeWidth={3} />
+                    <Check size={11} strokeWidth={3} />
                   </span>
-                  <span className={warmupDone[idx] ? "text-white/40 line-through" : "text-white/80"}>
+                  <span className={warmupDone[idx] ? "text-white/45 line-through" : "text-white/85"}>
                     {txt}
                   </span>
                 </button>
@@ -459,54 +658,71 @@ export function WorkoutScreen({
                 ? "none"
                 : undefined
           }
-          height={298}
+          height={292}
         />
       </div>
 
-      {/* Lower Deck — Ref #1 clean borderless controls */}
-      <div className="space-y-4">
-        {/* Compact exercise selector strip */}
-        <div className="no-scrollbar flex gap-2 overflow-x-auto">
-          {day.slots.map((s, idx) => {
-            const id = resolveSlotExerciseId(
-              s.slotId,
-              s.defaultExerciseId,
-              permanentSwaps,
-              sessionSwapsMap,
-            );
-            const count = loggedSets.filter((l) => l.slotId === s.slotId).length;
-            const totalS = s.setsOverride ?? 3;
-            const active = idx === slotIndex;
-            return (
-              <button
-                key={`${s.slotId}-${idx}`}
-                type="button"
-                onClick={() => setSlotIndex(idx)}
-                className={`shrink-0 whitespace-nowrap rounded-[14px] px-3.5 py-2 text-xs font-semibold transition ${
-                  active
-                    ? "segmented-btn-active"
-                    : "pill-machined text-white/70"
-                }`}
-              >
-                {shortExerciseLabel(EXERCISES_BY_ID[id]?.name ?? s.slotId)}{" "}
-                <span className="tabular-nums opacity-65">
-                  {count}/{totalS}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Lower Deck — Zero duplicate chips, numbered progress dots, 44pt controls */}
+      <div className="space-y-3.5">
+        {/* Numbered exercise progress dots */}
+        {day.slots.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Urutan gerakan sesi"
+            className="flex items-center justify-center gap-2"
+          >
+            {day.slots.map((s, idx) => {
+              const id = resolveSlotExerciseId(
+                s.slotId,
+                s.defaultExerciseId,
+                permanentSwaps,
+                sessionSwapsMap,
+              );
+              const exObj = EXERCISES_BY_ID[id];
+              const count = loggedSets.filter((l) => l.slotId === s.slotId).length;
+              const baseS = s.setsOverride ?? exObj?.defaultSets ?? 3;
+              const totalS = isLightMode ? Math.max(1, baseS - 1) : baseS;
+              const done = count >= totalS;
+              const active = idx === slotIndex;
+              return (
+                <button
+                  key={`${s.slotId}-${idx}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={`Gerakan ${idx + 1}: ${exObj?.name ?? s.slotId} (${count}/${totalS})`}
+                  onClick={() => setSlotIndex(idx)}
+                  className={`hit-44 inline-flex h-8 min-w-[32px] items-center justify-center rounded-full px-2.5 text-xs font-semibold tabular-nums transition ${
+                    active
+                      ? "segmented-btn-active min-w-[44px]"
+                      : done
+                        ? "bg-white/20 text-white"
+                        : "pill-machined text-white/60"
+                  }`}
+                >
+                  {done && !active ? <Check size={13} strokeWidth={2.5} /> : idx + 1}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* 1-line exercise heading + mode switch */}
-        <div className="flex items-baseline justify-between gap-2">
-          <h1 className="font-serif-hero truncate text-[25px] leading-none text-white">
-            {exercise.name}
-          </h1>
+        {/* Clean 1-line exercise heading (never clipped) + mode switch */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setInfoOpen(true)}
+            className="min-w-0 text-left"
+          >
+            <h1 className="font-serif-hero truncate text-[26px] leading-tight text-white">
+              {compactExerciseTitle(exercise.name)}
+            </h1>
+          </button>
           {exercise.allowedModes.length > 1 && (
             <button
               type="button"
               onClick={cycleMode}
-              className="pill-machined shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-[11px] font-semibold text-white/85"
+              className="pill-machined hit-44 shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold text-white/90"
             >
               {MODE_LABEL[activeMode]} ▾
             </button>
@@ -518,90 +734,101 @@ export function WorkoutScreen({
           <div className="space-y-1">
             <PlateStackDiagram step={currentStep} compact />
             {prevSetsForExercise[0] && (
-              <div className="truncate text-[11px] tabular-nums text-white/45">
+              <div className="truncate text-xs tabular-nums text-white/55">
                 Sesi lalu: {formatWeightId(prevSetsForExercise[0].totalKg)} × {prevSetsForExercise[0].reps} rep · Target {advice.targetReps[0]} rep
               </div>
             )}
           </div>
         ) : (
-          <div className="truncate text-xs tabular-nums text-white/50">
+          <div className="truncate text-xs tabular-nums text-white/55">
             {exercise.repRange[0]}–{exercise.repRange[1]} rep · Tempo {exercise.tempo}
             {prevSetsForExercise[0] ? ` · Lalu ${prevSetsForExercise[0].reps} rep` : ""}
           </div>
         )}
 
         {restLeft > 0 ? (
-          <div className="flex items-center justify-between gap-4 py-2">
-            <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
-              <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.12)"
-                  strokeWidth="4"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={2 * Math.PI * 44}
-                  strokeDashoffset={
-                    2 * Math.PI * 44 * (1 - restLeft / Math.max(restTotal, 1))
-                  }
-                  style={{ transition: "stroke-dashoffset 500ms linear" }}
-                />
-              </svg>
-              <span className="font-serif-hero tabular-nums absolute text-[30px] leading-none text-white">
-                {fmtTime(restLeft)}
-              </span>
+          <div className="space-y-2.5 py-1">
+            <div className="truncate text-xs text-white/60">
+              Berikutnya · <span className="font-semibold text-white/90">{nextUpLabel}</span>
             </div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+                <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 44}
+                    strokeDashoffset={
+                      2 * Math.PI * 44 * (1 - restLeft / Math.max(restTotal, 1))
+                    }
+                    style={{ transition: "stroke-dashoffset 250ms linear" }}
+                  />
+                </svg>
+                <span className="font-serif-hero tabular-nums absolute text-[30px] leading-none text-white">
+                  {fmtTime(restLeft)}
+                </span>
+              </div>
 
-            <div className="flex flex-1 flex-col gap-2">
-              <div className="flex gap-2">
+              <div className="flex flex-1 flex-col gap-2">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRestEndsAt((end) => (end ? Math.max(Date.now() + 5000, end - 15000) : undefined))
+                    }
+                    className="glass-btn-quiet h-11 min-h-[44px] flex-1 rounded-[14px] text-xs"
+                  >
+                    −15 dtk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRestEndsAt((end) => (end ? end + 15000 : Date.now() + 15000))
+                    }
+                    className="glass-btn-quiet h-11 min-h-[44px] flex-1 rounded-[14px] text-xs"
+                  >
+                    +15 dtk
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setRestLeft((r) => Math.max(5, r - 15))}
-                  className="glass-btn-quiet h-11 min-h-0 flex-1 rounded-[14px] text-xs"
+                  onClick={() => {
+                    restChimedRef.current = true;
+                    setRestEndsAt(undefined);
+                    void cancelRestNotification();
+                  }}
+                  className="glass-btn-primary h-11 min-h-[44px] w-full rounded-[14px] text-xs"
                 >
-                  −15 dtk
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRestLeft((r) => r + 15)}
-                  className="glass-btn-quiet h-11 min-h-0 flex-1 rounded-[14px] text-xs"
-                >
-                  +15 dtk
+                  <SkipForward size={13} />
+                  <span>Lewati istirahat</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setRestLeft(0);
-                  void cancelRestNotification();
-                }}
-                className="glass-btn-primary h-11 min-h-0 w-full rounded-[14px] text-xs"
-              >
-                <SkipForward size={13} />
-                <span>Lewati istirahat</span>
-              </button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Borderless inline Weight & Rep Steppers */}
+            {/* Borderless inline Weight & Rep Steppers (44pt touch targets) */}
             <div className="flex items-center justify-between gap-3 py-1">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-label="Kurangi beban"
                   disabled={stepIdx <= 0}
                   onClick={() => stepIdx > 0 && setPlateKg(ladder[stepIdx - 1].plateKg)}
-                  className="glass-circle h-9 w-9 text-base disabled:opacity-25"
+                  className="glass-circle hit-44 h-10 w-10 text-base disabled:opacity-30"
                 >
                   −
                 </button>
@@ -610,52 +837,62 @@ export function WorkoutScreen({
                 </span>
                 <button
                   type="button"
+                  aria-label="Tambah beban"
                   disabled={stepIdx < 0 || stepIdx >= ladder.length - 1}
                   onClick={() =>
                     stepIdx < ladder.length - 1 && setPlateKg(ladder[stepIdx + 1].plateKg)
                   }
-                  className="glass-circle h-9 w-9 text-base disabled:opacity-25"
+                  className="glass-circle hit-44 h-10 w-10 text-base disabled:opacity-30"
                 >
                   +
                 </button>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-label="Kurangi repetisi"
                   onClick={() => setReps((r) => Math.max(1, r - 1))}
-                  className="glass-circle h-9 w-9 text-base"
+                  className="glass-circle hit-44 h-10 w-10 text-base"
                 >
                   −
                 </button>
                 <span className="font-serif-hero tabular-nums whitespace-nowrap text-[30px] leading-none text-white">
-                  {reps} <span className="font-ui text-xs text-white/45">rep</span>
+                  {reps} <span className="font-ui text-xs text-white/55">rep</span>
                 </span>
                 <button
                   type="button"
+                  aria-label="Tambah repetisi"
                   onClick={() => setReps((r) => r + 1)}
-                  className="glass-circle h-9 w-9 text-base"
+                  className="glass-circle hit-44 h-10 w-10 text-base"
                 >
                   +
                 </button>
               </div>
             </div>
 
-            {/* Ref #1 Set Check Circles + Primary CTA */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            {/* Interactive Set Circles (tap completed set to edit/delete!) + Primary CTA */}
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5">
                 {Array.from({ length: targetSetsCount }).map((_, idx) => {
-                  const done = idx < currentExerciseLogged.length;
-                  return (
+                  const loggedItem = currentExerciseLogged[idx];
+                  const done = Boolean(loggedItem);
+                  return done ? (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Koreksi Set ${idx + 1} (${loggedItem.reps} rep)`}
+                      onClick={() => handleOpenEditSet(loggedItem)}
+                      className="hit-44 flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-semibold text-black transition active:scale-95"
+                    >
+                      <Check size={14} strokeWidth={2.5} />
+                    </button>
+                  ) : (
                     <span
                       key={idx}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${
-                        done
-                          ? "bg-white text-black"
-                          : "surface-ghost text-white/40"
-                      }`}
+                      className="surface-ghost flex h-10 w-10 items-center justify-center rounded-full text-xs font-semibold text-white/50"
                     >
-                      {done ? <Check size={14} strokeWidth={2.5} /> : idx + 1}
+                      {idx + 1}
                     </span>
                   );
                 })}
@@ -664,14 +901,20 @@ export function WorkoutScreen({
                   aria-label="Tandai sendi kurang nyaman"
                   onClick={() =>
                     setDiscomfort((d) =>
-                      d === "nyaman" ? "sedikit_tidak_nyaman" : d === "sedikit_tidak_nyaman" ? "nyeri" : "nyaman",
+                      d === "nyaman"
+                        ? "sedikit_tidak_nyaman"
+                        : d === "sedikit_tidak_nyaman"
+                          ? "nyeri"
+                          : "nyaman",
                     )
                   }
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
-                    discomfort !== "nyaman" ? "bg-white/25 text-white" : "surface-ghost text-white/40"
+                  className={`hit-44 flex h-10 w-10 items-center justify-center rounded-full transition ${
+                    discomfort !== "nyaman"
+                      ? "bg-white/25 text-white"
+                      : "surface-ghost text-white/55"
                   }`}
                 >
-                  <AlertCircle size={15} />
+                  <AlertCircle size={16} />
                 </button>
               </div>
 
@@ -686,15 +929,15 @@ export function WorkoutScreen({
             </div>
 
             {discomfort !== "nyaman" && (
-              <div className="flex items-center justify-between gap-2 text-[11px] text-white/75">
+              <div className="flex items-center justify-between gap-2 text-xs text-white/80">
                 <input
                   type="text"
                   value={discomfortNote}
                   onChange={(e) => setDiscomfortNote(e.target.value)}
                   placeholder="Catat sendi kurang nyaman..."
-                  className="flex-1 bg-transparent text-white placeholder:text-white/35 focus:outline-none"
+                  className="flex-1 bg-transparent text-white placeholder:text-white/45 focus:outline-none"
                 />
-                <button type="button" onClick={() => setSwapOpen(true)} className="underline">
+                <button type="button" onClick={() => setSwapOpen(true)} className="hit-44 underline">
                   Ganti gerakan
                 </button>
               </div>
@@ -702,6 +945,138 @@ export function WorkoutScreen({
           </div>
         )}
       </div>
+
+      {/* Exit Confirmation Sheet (prevents accidental loss of sets!) */}
+      <GlassSheet
+        open={exitOpen}
+        onClose={() => setExitOpen(false)}
+        title="Keluar latihan?"
+        subtitle={`${loggedSets.length} set sudah dicatat di sesi ini.`}
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => void handleExitKeepDraft()}
+            className="glass-btn-primary w-full"
+          >
+            <span>Simpan draft & keluar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setExitOpen(false)}
+            className="glass-btn-quiet w-full"
+          >
+            <span>Lanjut latihan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExitDiscard()}
+            className="hit-44 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-white/55 hover:text-white"
+          >
+            <Trash2 size={14} />
+            <span>Buang sesi ini</span>
+          </button>
+        </div>
+      </GlassSheet>
+
+      {/* Edit / Undo Completed Set Sheet */}
+      {editingSet && (
+        <GlassSheet
+          open={true}
+          onClose={() => setEditingSet(null)}
+          title={`Koreksi Set ${editingSet.setNumber}`}
+          subtitle={EXERCISES_BY_ID[editingSet.exerciseId]?.name ?? editingSet.exerciseId}
+        >
+          {(() => {
+            const editLadder = getPlateLadder(editingSet.equipmentMode, settings.equipment);
+            const editStep = findClosestPlateStep(editPlateKg, editLadder);
+            const editIdx = editLadder.findIndex((s) => s.plateKg === editStep.plateKg);
+            return (
+              <div className="space-y-4">
+                {editingSet.equipmentMode !== "bodyweight" && (
+                  <div className="hairline-b flex items-center justify-between pb-3.5">
+                    <div>
+                      <div className="text-xs text-white/55">Total beban</div>
+                      <div className="font-serif-hero tabular-nums text-3xl text-white">
+                        {formatWeightId(editStep.totalKg)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Kurangi beban set"
+                        disabled={editIdx <= 0}
+                        onClick={() =>
+                          editIdx > 0 && setEditPlateKg(editLadder[editIdx - 1].plateKg)
+                        }
+                        className="glass-circle hit-44 h-10 w-10 text-base disabled:opacity-30"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Tambah beban set"
+                        disabled={editIdx < 0 || editIdx >= editLadder.length - 1}
+                        onClick={() =>
+                          editIdx < editLadder.length - 1 &&
+                          setEditPlateKg(editLadder[editIdx + 1].plateKg)
+                        }
+                        className="glass-circle hit-44 h-10 w-10 text-base disabled:opacity-30"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pb-1">
+                  <div>
+                    <div className="text-xs text-white/55">Repetisi</div>
+                    <div className="font-serif-hero tabular-nums text-3xl text-white">
+                      {editReps} rep
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Kurangi rep set"
+                      onClick={() => setEditReps((r) => Math.max(1, r - 1))}
+                      className="glass-circle hit-44 h-10 w-10 text-base"
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Tambah rep set"
+                      onClick={() => setEditReps((r) => r + 1)}
+                      className="glass-circle hit-44 h-10 w-10 text-base"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveEditedSet}
+                  className="glass-btn-primary w-full"
+                >
+                  <Check size={15} />
+                  <span>Simpan koreksi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteEditedSet}
+                  className="hit-44 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-white/60 hover:text-white"
+                >
+                  <Trash2 size={14} />
+                  <span>Hapus set ini</span>
+                </button>
+              </div>
+            );
+          })()}
+        </GlassSheet>
+      )}
 
       {/* Form Guide & Progression Advice Sheet */}
       <GlassSheet
@@ -715,7 +1090,7 @@ export function WorkoutScreen({
             <div className="font-semibold text-white">Saran Progresi</div>
             <p className="mt-1 leading-relaxed text-white/65">{advice.message}</p>
             {prevSetsForExercise[0] && (
-              <div className="mt-1.5 tabular-nums text-[11px] text-white/45">
+              <div className="mt-1.5 tabular-nums text-xs text-white/55">
                 Sebelumnya: Plat {formatWeightId(prevSetsForExercise[0].plateKg)} ×{" "}
                 {prevSetsForExercise[0].reps}
               </div>

@@ -294,26 +294,26 @@ export function ExerciseStage3D({
       />
 
       {!compact && tempoText && !reducedMotion && (
-        <div className="pill-machined pointer-events-none absolute bottom-3 left-5 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] tabular-nums">
+        <div className="pill-machined pointer-events-none absolute bottom-3 left-5 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs tabular-nums">
           <span ref={tempoPhaseRef} className="font-semibold text-white">
             Angkat
           </span>
-          <span className="text-white/40">· {tempoText}</span>
+          <span className="text-white/55">· {tempoText}</span>
         </div>
       )}
 
       {!compact && (
-        <div className="absolute bottom-3 right-5 flex items-center gap-1.5">
+        <div className="absolute bottom-3 right-5 flex items-center gap-2">
           {reducedMotion ? (
             ([0, 1] as const).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => setStaticPhase(p)}
-                className={`rounded-full px-2.5 py-1 text-[11px] ${
+                className={`hit-44 rounded-full px-3 py-1.5 text-xs ${
                   staticPhase === p
                     ? "bg-white font-semibold text-black"
-                    : "bg-white/10 text-white/75"
+                    : "bg-white/10 text-white/80"
                 }`}
               >
                 {p === 0 ? "Awal" : "Puncak"}
@@ -325,17 +325,17 @@ export function ExerciseStage3D({
                 type="button"
                 aria-label={playing ? "Jeda animasi" : "Putar animasi"}
                 onClick={() => setPlaying((v) => !v)}
-                className="glass-circle h-8 w-8 text-white/80"
+                className="glass-circle hit-44 h-9 w-9 text-white/85"
               >
-                {playing ? <Pause size={12} /> : <Play size={12} />}
+                {playing ? <Pause size={13} /> : <Play size={13} />}
               </button>
               <button
                 type="button"
                 onClick={() => setSlowMo((v) => !v)}
-                className={`h-8 rounded-full px-2.5 text-[11px] tabular-nums transition ${
+                className={`hit-44 h-9 rounded-full px-3 text-xs tabular-nums transition ${
                   slowMo
                     ? "bg-white font-semibold text-black"
-                    : "bg-white/10 text-white/75 backdrop-blur-md"
+                    : "bg-white/12 text-white/80 backdrop-blur-md"
                 }`}
               >
                 0,5×

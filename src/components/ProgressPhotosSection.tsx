@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Camera, Trash2, Upload } from "lucide-react";
 import type { PhotoPose, ProgressPhoto } from "@/types/domain";
+import { localIso } from "@/lib/date";
 import { PhotoCompareSlider, SelfieOverlayCameraModal } from "./PhotoCompareSlider";
 
 interface ProgressPhotosSectionProps {
@@ -53,7 +54,7 @@ export function ProgressPhotosSection({
     const { dataUrl, thumbDataUrl } = await compressImageDataUrl(rawDataUrl);
     await onAddPhoto({
       id: `ph-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: localIso(),
       pose,
       dataUrl,
       thumbDataUrl,
@@ -119,15 +120,15 @@ export function ProgressPhotosSection({
                 alt={`Foto ${ph.pose} ${ph.date}`}
                 className="h-48 w-full rounded-2xl object-cover"
               />
-              <div className="flex items-center justify-between px-1 text-[11px] text-white/60">
+              <div className="flex items-center justify-between px-1 text-xs text-white/60">
                 <span className="tabular-nums">{ph.date}</span>
                 <button
                   type="button"
                   aria-label="Hapus foto"
                   onClick={() => void onDeletePhoto(ph.id)}
-                  className="text-white/40 hover:text-white"
+                  className="hit-44 text-white/50 hover:text-white"
                 >
-                  <Trash2 size={13} />
+                  <Trash2 size={14} />
                 </button>
               </div>
             </div>

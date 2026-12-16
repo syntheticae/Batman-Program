@@ -88,7 +88,7 @@ export function MonochromeChart({
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-white">{title}</div>
           {subtitle ? (
-            <div className="truncate text-[11px] text-white/45">{subtitle}</div>
+            <div className="truncate text-xs text-white/55">{subtitle}</div>
           ) : null}
         </div>
         <div className="shrink-0 text-right">
@@ -96,7 +96,7 @@ export function MonochromeChart({
             {latest ? `${String(latest.value).replace(".", ",")} ${unit}` : "—"}
           </div>
           {points.length >= 2 && (
-            <div className="text-[10.5px] tabular-nums text-white/45">
+            <div className="text-xs tabular-nums text-white/55">
               {delta > 0 ? "+" : ""}
               {String(delta).replace(".", ",")} {unit}
             </div>
@@ -117,7 +117,7 @@ export function MonochromeChart({
                 }}
               />
             </div>
-            <div className="flex items-center justify-between text-[10.5px] tabular-nums text-white/40">
+            <div className="flex items-center justify-between text-xs tabular-nums text-white/55">
               <span>
                 {targetGap !== null && targetGap > 0
                   ? `${String(targetGap).replace(".", ",")} ${unit} menuju ${targetLabel ?? targetValue}`
@@ -127,7 +127,7 @@ export function MonochromeChart({
             </div>
           </div>
         ) : latest ? (
-          <div className="flex items-center justify-between pt-0.5 text-[10.5px] tabular-nums text-white/38">
+          <div className="flex items-center justify-between pt-0.5 text-xs tabular-nums text-white/55">
             <span>Baseline tercatat ({latest.date.slice(5)})</span>
             <span>Kurva aktif mulai catatan ke-2</span>
           </div>
@@ -219,7 +219,7 @@ export function DotMatrixBar({
             />
           ))}
         </div>
-        <span className="w-10 text-right tabular-nums text-[11px] text-white/55">
+        <span className="w-11 text-right tabular-nums text-xs text-white/60">
           {value} set
         </span>
       </div>
@@ -251,10 +251,10 @@ export function MonochromeHeatmap({ sessionDates, setCountsByDate }: HeatmapProp
     <div className="pt-4 space-y-3">
       <div className="flex items-baseline justify-between">
         <span className="text-sm font-semibold capitalize text-white">{monthName}</span>
-        <span className="text-xs tabular-nums text-white/45">{sessionDates.length} sesi</span>
+        <span className="text-xs tabular-nums text-white/55">{sessionDates.length} sesi</span>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] text-white/35">
+      <div className="grid grid-cols-7 gap-1.5 text-center text-xs text-white/50">
         {["S", "S", "R", "K", "J", "S", "M"].map((d, i) => (
           <div key={i}>{d}</div>
         ))}
@@ -284,7 +284,7 @@ export function MonochromeHeatmap({ sessionDates, setCountsByDate }: HeatmapProp
                       }
                     : undefined
               }
-              className={`flex aspect-square items-center justify-center rounded-xl text-[11px] tabular-nums ${
+              className={`flex aspect-square items-center justify-center rounded-xl text-xs tabular-nums ${
                 isWorkout || isRecovery
                   ? "font-bold text-[#09090b]"
                   : "bg-white/[0.045] text-white/35"

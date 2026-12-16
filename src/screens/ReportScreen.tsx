@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Copy } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { ChevronRight, Copy, ShieldCheck } from "lucide-react";
 import type {
   AppSettings,
   CheckIn,
@@ -16,7 +17,12 @@ import {
   generateMeasurementsCsv,
   generateSetLogsCsv,
 } from "@/lib/engine/reportExport";
-import { exportFullBackupJson, importFullBackupJson } from "@/db/batmanDb";
+import {
+  exportFullBackupJson,
+  exportPhotosBackupJson,
+  importFullBackupJson,
+} from "@/db/batmanDb";
+import { formatShortDateId, localIso, offsetLocalIso } from "@/lib/date";
 import { shareOrDownloadText, triggerHaptic } from "@/lib/platform";
 
 interface ReportScreenProps {
@@ -65,6 +71,17 @@ export function ReportScreen({
     [settings, swaps, sessions, setLogs, measurements, checkIns, range],
   );
 
+  const buildInfo = useMemo(() => {
+    const builtAt =
+      typeof __BUILD_TIME__ === "string" ? new Date(__BUILD_TIME__) : new Date();
+    const expiryIso = offsetLocalIso(90, builtAt);
+    const daysLeft = Math.max(
+      0,
+      Math.ceil((builtAt.getTime() + 90 * 86400 * 1000 - Date.now()) / 86400000),
+    );
+    return { expiryLabel: formatShortDateId(expiryIso), daysLeft };
+  }, []);
+
   const handleCopyMarkdown = async () => {
     try {
       await navigator.clipboard.writeText(markdown);
@@ -72,7 +89,7 @@ export function ReportScreen({
       onToast("Laporan AI disalin.");
     } catch {
       await shareOrDownloadText(
-        `batman-laporan-${new Date().toISOString().slice(0, 10)}.md`,
+        `batman-laporan-${localIso()}.md`,
         markdown,
         "text/markdown",
         "Laporan Latihan Batman",
@@ -84,12 +101,23 @@ export function ReportScreen({
   const handleExportBackup = async () => {
     const json = await exportFullBackupJson();
     await shareOrDownloadText(
-      `batman-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      `batman-backup-${localIso()}.json`,
       json,
       "application/json",
       "Backup Data Batman",
     );
     onToast("Backup JSON tersimpan.");
+  };
+
+  const handleExportPhotosBackup = async () => {
+    const json = await exportPhotosBackupJson();
+    await shareOrDownloadText(
+      `batman-backup-photos-${localIso()}.json`,
+      json,
+      "application/json",
+      "Backup Foto Progres Batman",
+    );
+    onToast(`Backup ${photos.length} foto tersimpan.`);
   };
 
   const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -101,7 +129,15 @@ export function ReportScreen({
         if (typeof reader.result !== "string") return;
         const res = await importFullBackupJson(reader.result);
         await onReloadAll();
-        onToast(`Dipulihkan: ${res.restoredSetLogs} set & ${res.restoredMeasurements} ukuran.`);
+        if (res.restoredPhotos > 0 && res.restoredSetLogs === 0) {
+          onToast(`Dipulihkan: ${res.restoredPhotos} foto progres.`);
+        } else {
+          onToast(
+            `Dipulihkan: ${res.restoredSetLogs} set, ${res.restoredMeasurements} ukuran${
+              res.restoredPhotos > 0 ? `, ${res.restoredPhotos} foto` : ""
+            }.`,
+          );
+        }
       } catch {
         onToast("File backup.json tidak valid.");
       }
@@ -146,7 +182,7 @@ export function ReportScreen({
             key={String(val)}
             type="button"
             onClick={() => setRange(val)}
-            className={`segmented-btn ${range === val ? "segmented-btn-active" : ""}`}
+            className={`segmented-btn hit-44 ${range === val ? "segmented-btn-active" : ""}`}
           >
             {lbl}
           </button>
@@ -158,20 +194,53 @@ export function ReportScreen({
         <span>Salin laporan AI</span>
       </button>
 
+      {/* Data Health & TestFlight 90-day Expiry Card */}
+      <div className="surface-ghost rounded-2xl p-3.5 space-y-2.5 text-xs">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <div className="inline-flex items-center gap-1.5 font-semibold text-white">
+              <ShieldCheck size={14} className="text-white/80" />
+              <span>Kesehatan data</span>
+            </div>
+            <div className="tabular-nums text-white/60">
+              {settings.lastBackupAt
+                ? `Backup terakhir · ${new Date(settings.lastBackupAt).toLocaleString("id-ID", {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}`
+                : "Belum ada auto-backup"}
+              {Capacitor.isNativePlatform() ? " · terlihat di Files › Batman" : ""}
+            </div>
+            <div className="tabular-nums text-white/55">
+              Build TestFlight kedaluwarsa ±{buildInfo.expiryLabel} ({buildInfo.daysLeft} hari lagi)
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleExportBackup()}
+            className="pill-machined hit-44 shrink-0 rounded-xl px-3 py-2 text-xs font-semibold text-white"
+          >
+            Ekspor
+          </button>
+        </div>
+      </div>
+
       {/* Borderless Collapsible Preview */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-white/50">Pratinjau Markdown</span>
+          <span className="text-white/55">Pratinjau Markdown</span>
           <button
             type="button"
             onClick={() => setShowFull((v) => !v)}
-            className="text-white/75"
+            className="hit-44 px-1 py-0.5 font-medium text-white/80"
           >
             {showFull ? "Ringkas" : "Perluas"}
           </button>
         </div>
         <pre
-          className={`surface-ghost no-scrollbar overflow-x-auto whitespace-pre-wrap rounded-2xl p-3.5 font-mono text-[10.5px] leading-relaxed text-white/70 ${
+          className={`surface-ghost no-scrollbar overflow-x-auto whitespace-pre-wrap rounded-2xl p-3.5 font-mono text-xs leading-relaxed text-white/75 ${
             showFull ? "max-h-[420px]" : "max-h-44"
           } overflow-y-auto`}
         >
@@ -185,16 +254,16 @@ export function ReportScreen({
           type="button"
           onClick={() =>
             void shareOrDownloadText(
-              `batman-laporan-${new Date().toISOString().slice(0, 10)}.md`,
+              `batman-laporan-${localIso()}.md`,
               markdown,
               "text/markdown",
               "Laporan Latihan Batman",
             )
           }
-          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90"
         >
           <span>Bagikan file Markdown (.md)</span>
-          <ChevronRight size={15} className="text-white/35" />
+          <ChevronRight size={15} className="text-white/45" />
         </button>
 
         <button
@@ -207,10 +276,10 @@ export function ReportScreen({
               "CSV Set Latihan",
             )
           }
-          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90"
         >
           <span>Ekspor log set (.csv)</span>
-          <ChevronRight size={15} className="text-white/35" />
+          <ChevronRight size={15} className="text-white/45" />
         </button>
 
         <button
@@ -223,43 +292,47 @@ export function ReportScreen({
               "CSV Ukuran Tubuh",
             )
           }
-          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90"
         >
           <span>Ekspor ukuran tubuh (.csv)</span>
-          <ChevronRight size={15} className="text-white/35" />
+          <ChevronRight size={15} className="text-white/45" />
         </button>
 
         <button
           type="button"
           disabled={photos.length === 0}
           onClick={() => void handleShareLatestPhoto()}
-          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90 disabled:opacity-35"
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90 disabled:opacity-40"
         >
           <span>Bagikan foto progres terbaru</span>
-          <ChevronRight size={15} className="text-white/35" />
+          <ChevronRight size={15} className="text-white/45" />
         </button>
 
         <button
           type="button"
           onClick={() => void handleExportBackup()}
-          className="hairline-b flex w-full items-center justify-between py-3.5 text-white/90"
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90"
         >
-          <span>Ekspor backup penuh (.json)</span>
-          <ChevronRight size={15} className="text-white/35" />
+          <span>Ekspor backup data (.json)</span>
+          <ChevronRight size={15} className="text-white/45" />
         </button>
 
-        <label className="flex w-full cursor-pointer items-center justify-between py-3.5 text-white/90">
-          <span>Pulihkan dari backup.json</span>
-          <ChevronRight size={15} className="text-white/35" />
+        <button
+          type="button"
+          disabled={photos.length === 0}
+          onClick={() => void handleExportPhotosBackup()}
+          className="hairline-b flex min-h-[46px] w-full items-center justify-between py-3 text-white/90 disabled:opacity-40"
+        >
+          <span>Ekspor backup foto terpisah ({photos.length})</span>
+          <ChevronRight size={15} className="text-white/45" />
+        </button>
+
+        <label className="flex min-h-[46px] w-full cursor-pointer items-center justify-between py-3 text-white/90">
+          <span>Pulihkan data / foto (.json)</span>
+          <ChevronRight size={15} className="text-white/45" />
           <input type="file" accept="application/json" onChange={handleRestoreFile} className="hidden" />
         </label>
       </div>
-
-      {settings.lastBackupAt && (
-        <div className="text-[11px] tabular-nums text-white/35">
-          Auto-backup: {new Date(settings.lastBackupAt).toLocaleString("id-ID")}
-        </div>
-      )}
     </div>
   );
 }
